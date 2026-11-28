@@ -6,6 +6,7 @@
 #if UKIYO_PROTOCOL_ENGINE_PRESENT
 extern "C" {
 #include "emount.h"
+#include "emount/lens_profile.h"
 #include "em_uart.h"
 #include "em_eic.h"
 #include "ukiyo_hal.h"
@@ -236,6 +237,20 @@ void poll_aperture_monitor() {
   pending = false;
 }
 
+void poll_zoom_monitor() {
+  static uint32_t reported = 0;
+  const uint32_t changes = ukiyo_az_changes();
+  if (!ukiyo_az_map() || changes == 0u) { reported = 0; return; }
+  if (reported == changes || !Serial || trace_dump.active) return;
+  char line[64];
+  const int n = snprintf(line, sizeof(line), "ZOOM_CHANGED RAW=0x%04X FOCAL=%umm N=%lu\n",
+                         (unsigned)ukiyo_az_current_raw(),
+                         (unsigned)ukiyo_az_focal_mm(), (unsigned long)changes);
+  if (n <= 0 || (size_t)n >= sizeof(line) || Serial.availableForWrite() < n) return;
+  Serial.write((const uint8_t*)line, (size_t)n);
+  reported = changes;
+}
+
 void log_mode(const char* what) {
   if (!Serial) return;  // Never block camera initialization on USB CDC.
   Serial.print("[t_ms="); Serial.print(millis());
@@ -460,7 +475,7 @@ void poll() {
     last_frames_rx = em_frames_rx;
     last_frames_tx = em_frames_tx;
   }
-  if (em_handshake_done) poll_aperture_monitor();
+  if (em_handshake_done) { poll_zoom_monitor(); poll_aperture_monitor(); }
 #endif
 }
 
@@ -540,6 +555,10 @@ void status() {
   Serial.print("PROTOCOL_TRACE_CS_OMITTED="); Serial.println(em_trace_cs_omitted());
   Serial.print("PROTOCOL_TRACE_FROZEN="); Serial.println(em_trace_frozen());
   Serial.print("APERTURE_EVENTS_DROPPED="); Serial.println(em_aperture_event_dropped());
+  Serial.print("AZ_MAP="); Serial.println(ukiyo_az_map());
+  Serial.print("AZ_FOCAL_MM="); Serial.println(ukiyo_az_focal_mm());
+  Serial.print("AZ_RAW=0x"); Serial.println(ukiyo_az_current_raw(), HEX);
+  Serial.print("AZ_CHANGES="); Serial.println(ukiyo_az_changes());
   Serial.print("BAD_FRAMES="); Serial.println(em_bad_frames);
   Serial.print("RX_SKIPPED_BYTES="); Serial.println(em_rx_skipped);
   Serial.print("REQUEST_DROPPED="); Serial.println(em_req_dropped);

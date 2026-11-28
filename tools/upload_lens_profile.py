@@ -9,7 +9,7 @@ import sys
 import time
 import zlib
 
-from generate_lens_profile import ORDER, SIZE, build_profile
+from generate_lens_profile import ORDER, SIZE, build_profile, AZ_MAP_TAGS
 from prepare_lens_profiles import prepare_profiles
 
 CHUNK = 24
@@ -21,9 +21,15 @@ def validate_image(image: bytes):
     if len(image) != SIZE:
         raise UploadError(f'Expected {SIZE} bytes, got {len(image)}')
     magic, version, length, crc, reserved = struct.unpack_from('<4sHHII', image)
-    if (magic, version, length, reserved) != (b'UKLP', 1, SIZE, 0):
+    if magic != b'UKLP' or length != SIZE:
         raise UploadError('Invalid profile header')
-    if zlib.crc32(image[16:]) != crc:
+    if version == 1 and reserved == 0:
+        protected = image[16:]
+    elif version == 2 and reserved in AZ_MAP_TAGS.values():
+        protected = image[12:]
+    else:
+        raise UploadError('Invalid profile version or map tag')
+    if zlib.crc32(protected) != crc:
         raise UploadError('Invalid profile CRC32')
     start = 16
     for key, n in ORDER:
@@ -229,7 +235,7 @@ def selected_profile_image(profile):
         from prepare_lens_profiles import selector_bounds
         low, high, initial = selector_bounds(selected)
         print(f"Focal map: {selected['focal_length_map']}; selector RAW 0x{low:04X}-0x{high:04X}, initial 0x{initial:04X}")
-        print('Focal length remains at catalog default during this probe.')
+        print('Dynamic focal selection is enabled (experimental; use M and 1/3 EV).')
     elif selected['lens_type'] == 'zoom':
         wide = selected['focal_length_min_mm']
         tele = selected['focal_length_max_mm']

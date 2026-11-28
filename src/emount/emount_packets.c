@@ -232,10 +232,18 @@ uint8_t ukiyo_profile_validate(const uint8_t *image, unsigned size)
     unsigned offset = UKIYO_PROFILE_HEADER_SIZE;
     const uint8_t *f[7];
     if (!image || size != UKIYO_PROFILE_SIZE ||
-        memcmp(image, "UKLP", 4) || profile_u16(image + 4) != 1u ||
-        profile_u16(image + 6) != size || profile_u32(image + 12) != 0u ||
-        profile_crc32(image + offset, size - offset) != profile_u32(image + 8))
+        memcmp(image, "UKLP", 4) || profile_u16(image + 6) != size)
         return 0;
+    const unsigned version = profile_u16(image + 4);
+    const uint32_t map_tag = profile_u32(image + 12);
+    if (version == 1u) {
+        if (map_tag != 0u ||
+            profile_crc32(image + offset, size - offset) != profile_u32(image + 8)) return 0;
+    } else if (version == 2u) {
+        /* The CRC covers the mode/map word as well as every frame. */
+        if ((map_tag != UKIYO_AZ_STANDARD && map_tag != UKIYO_AZ_TELEPHOTO) ||
+            profile_crc32(image + 12, size - 12) != profile_u32(image + 8)) return 0;
+    } else return 0;
     for (unsigned i = 0; i < 7; ++i) {
         const struct ea9_packet *entry = &profile_frames[i];
         unsigned n = entry->len;
@@ -267,6 +275,8 @@ uint8_t ukiyo_profile_validate(const uint8_t *image, unsigned size)
     const uint8_t extended_probe = (tele > 0 && max == 0x0F00u &&
                                     min == 0x1E00u && now == 0x0F00u);
     const uint8_t mapped_zoom = mapped_zoom_range(wide, tele, focal, max, min, now);
+    if (version == 2u && (!mapped_zoom ||
+        map_tag != (tele <= 210 ? UKIYO_AZ_STANDARD : UKIYO_AZ_TELEPHOTO))) return 0;
     if (!extended_probe && !mapped_zoom && (max < 4096u || min > 7168u || now > 5719u)) return 0;
     if (focal < 10u || focal > (tele ? 6000u : 5000u) || focal % 10u ||
         profile_u16(status + 32) != focal ||
@@ -291,6 +301,98 @@ uint8_t ukiyo_profile_validate(const uint8_t *image, unsigned size)
     }
     return 1;
 }
+
+/* Receive-side selector state is independent of the diagnostic event queue.
+ * One atomic byte publishes the latest accepted index to the main loop. All
+ * mode/range fields are set only during cold apply with the bus idle. */
+#define AZ_INVALID_INDEX 0xffu
+#define AZ_SETTLE_MS 200u
+#define AZ_MAX_SAMPLE_GAP_MS 100u
+static uint8_t az_mode, az_lo, az_hi;
+static uint8_t az_candidate = AZ_INVALID_INDEX;
+static uint32_t az_candidate_since, az_last_sample;
+static volatile uint8_t az_pending = AZ_INVALID_INDEX;
+static uint8_t az_applied = AZ_INVALID_INDEX;
+static uint32_t az_changes;
+
+static uint8_t az_index(uint16_t raw)
+{
+    if (raw < 0x1000u || raw > 0x1D00u) return AZ_INVALID_INDEX;
+    unsigned i = ((raw - 0x1000u) * 3u + 128u) / 256u;
+    if (i >= UKIYO_FOCAL_MAP_SIZE || raw != selector_raw(i)) return AZ_INVALID_INDEX;
+    return (uint8_t)i;
+}
+
+void ukiyo_az_reset_candidate(void)
+{
+    az_candidate = AZ_INVALID_INDEX;
+}
+
+void ukiyo_az_observe(uint16_t first, uint16_t second, uint8_t flags, uint32_t ms)
+{
+    if (!az_mode) return;
+    /* First hardware experiment: only the two equal-field, non-init
+     * states seen on a6000 in M. Other states cannot select a focal. */
+    uint8_t index = az_index(first);
+    if (first != second || (flags != 0x1Cu && flags != 0x18u) ||
+        index < az_lo || index > az_hi) {
+        ukiyo_az_reset_candidate();
+        return;
+    }
+    if (index != az_candidate ||
+        (uint32_t)(ms - az_last_sample) > AZ_MAX_SAMPLE_GAP_MS) {
+        az_candidate = index;
+        az_candidate_since = ms;
+    }
+    az_last_sample = ms;
+    if ((uint32_t)(ms - az_candidate_since) >= AZ_SETTLE_MS)
+        az_pending = index;
+}
+
+void ukiyo_az_release(uint16_t raw)
+{
+    if (!az_mode) return;
+    uint8_t index = az_index(raw);
+    /* On a6000 M, 0x1B is the actual dial target at capture. Accept an
+     * exact in-range release command even before the live ramp settles. */
+    if (index >= az_lo && index <= az_hi) {
+        az_pending = index;
+        ukiyo_az_reset_candidate();
+    }
+}
+
+static void az_put_focal(uint8_t *p, unsigned offset, uint16_t value)
+{
+    p[offset] = EM_LO(value);
+    p[offset + 1u] = EM_HI(value);
+    p[offset + 2u] = EM_LO(value);
+    p[offset + 3u] = EM_HI(value);
+}
+
+void ukiyo_az_apply_pending(void)
+{
+    if (!az_mode) return;
+    const uint8_t index = az_pending;
+    if (index == az_applied || index < az_lo || index > az_hi) return;
+    const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
+        ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
+    const uint16_t focal = (uint16_t)(map[index] * 10u);
+    /* Only main context writes frame bytes; em_transmit recomputes the
+     * checksum. The ISR cannot tear a pair or modify a transmitting frame. */
+    az_put_focal(em_msg_05, 30u, focal);
+    az_put_focal(em_msg_28, 10u, focal);
+    az_put_focal(em_msg_35, 10u, focal);
+    az_applied = index;
+    ++az_changes;
+}
+
+uint8_t ukiyo_az_map(void) { return az_mode; }
+uint16_t ukiyo_az_focal_mm(void) { return (uint16_t)(profile_u16(em_msg_05 + 30) / 10u); }
+uint16_t ukiyo_az_current_raw(void)
+{
+    return az_mode && az_applied != AZ_INVALID_INDEX ? (uint16_t)selector_raw(az_applied) : 0u;
+}
+uint32_t ukiyo_az_changes(void) { return az_changes; }
 
 uint8_t ukiyo_profile_stage(const uint8_t *image, unsigned size)
 {
@@ -322,11 +424,22 @@ uint8_t ukiyo_profile_load_flash(void)
 void ukiyo_profile_apply(void)
 {
     (void)ukiyo_profile_load_flash();
-    const uint8_t *p = (profile_staged ? staged_profile : ukiyo_default_profile)
-                      + UKIYO_PROFILE_HEADER_SIZE;
+    const uint8_t *image = profile_staged ? staged_profile : ukiyo_default_profile;
+    const uint8_t *p = image + UKIYO_PROFILE_HEADER_SIZE;
     for (unsigned i = 0; i < 7; ++i) {
         memcpy(profile_frames[i].frame, p, profile_frames[i].len);
         p += profile_frames[i].len;
+    }
+    /* All staged images have already passed validation. Old v1 AZ probes
+     * deliberately remain fixed even when their virtual limits match a map. */
+    az_mode = profile_u16(image + 4) == 2u ? (uint8_t)profile_u32(image + 12) : UKIYO_AZ_NONE;
+    az_changes = 0u;
+    ukiyo_az_reset_candidate();
+    az_lo = az_hi = az_pending = az_applied = AZ_INVALID_INDEX;
+    if (az_mode) {
+        az_lo = az_index(profile_u16(em_msg_08 + 6));
+        az_hi = az_index(profile_u16(em_msg_08 + 8));
+        az_pending = az_applied = az_index(profile_u16(em_msg_05 + 6));
     }
     /* These fields belong to the executing firmware, never the profile. */
     em_msg_07[8] = EM_LO(UKIYO_PROTOCOL_U16);

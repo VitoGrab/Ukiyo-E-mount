@@ -7,7 +7,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Fixed-layout prime/constant-aperture zoom profile v1. Validation and staging only while bus idle.
+/* Fixed-layout v1 (fixed/DZ/legacy probe) or v2 (explicit AZ). Validation and staging only while bus idle.
  * Invalid staging leaves the previously selected profile unchanged. */
 uint8_t ukiyo_profile_validate(const uint8_t *image, unsigned size);
 uint8_t ukiyo_profile_stage(const uint8_t *image, unsigned size);
@@ -16,6 +16,22 @@ uint8_t ukiyo_profile_stage(const uint8_t *image, unsigned size);
 uint8_t ukiyo_profile_load_flash(void);
 /* Copy active templates before cold handshake; fallback if none staged. */
 void ukiyo_profile_apply(void);
+
+/* v2 map tags. v1 always has AZ disabled, even if its limits match a map. */
+#define UKIYO_AZ_NONE 0u
+#define UKIYO_AZ_STANDARD 1u
+#define UKIYO_AZ_TELEPHOTO 2u
+/* Receive-side functions run in the validated frame ISR (or while IRQs are
+ * disabled for session reset). They never modify TX buffers or do USB I/O. */
+void ukiyo_az_observe(uint16_t first, uint16_t second, uint8_t flags, uint32_t ms);
+void ukiyo_az_release(uint16_t raw);
+void ukiyo_az_reset_candidate(void);
+/* Main-context only: copy the accepted focal into all three TX templates. */
+void ukiyo_az_apply_pending(void);
+uint8_t ukiyo_az_map(void);
+uint16_t ukiyo_az_focal_mm(void);
+uint16_t ukiyo_az_current_raw(void);
+uint32_t ukiyo_az_changes(void);
 #ifdef __cplusplus
 }
 #endif

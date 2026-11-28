@@ -35,6 +35,11 @@ class CatalogTests(unittest.TestCase):
         del common['focal_length_map']
         self.assertEqual(default, common)
         image = build_profile(probe)
+        import zlib
+        self.assertEqual(struct.unpack_from('<H', image, 4)[0], 2)
+        self.assertEqual(struct.unpack_from('<I', image, 12)[0], 1)
+        self.assertEqual(struct.unpack_from('<I', image, 8)[0], zlib.crc32(image[12:]))
+        self.assertEqual(struct.unpack_from('<H', build_profile(default), 4)[0], 1)
         spec = 16 + 148
         self.assertEqual(struct.unpack_from('<HH', image, spec + 6), (0x14AA, 0x1CAA))
         self.assertEqual(image[spec + 22:spec + 28], bytes.fromhex('00 80 02 00 50 50'))

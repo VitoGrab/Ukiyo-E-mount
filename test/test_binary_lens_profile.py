@@ -77,10 +77,37 @@ class BinaryProfileTests(unittest.TestCase):
                 start, length = (16, 105) if offset < 16 + 105 else (16 + 148, 210)
                 struct.pack_into('<H', invalid, start + length - 3,
                                  sum(invalid[start + 1:start + length - 3]) & 0xffff)
-                struct.pack_into('<I', invalid, 8, zlib.crc32(invalid[16:]))
+                struct.pack_into('<I', invalid, 8, zlib.crc32(invalid[12:]))
                 path = tmp / (name + '.bin')
                 path.write_bytes(invalid)
                 paths.append(str(path))
+            # Explicit map metadata is checked even with a valid CRC.
+            for tag in (0, 2, 3, 0x10001):
+                invalid = bytearray(probe.read_bytes())
+                struct.pack_into('<I', invalid, 12, tag)
+                struct.pack_into('<I', invalid, 8, zlib.crc32(invalid[12:]))
+                path = tmp / f'bad-map-{tag}.bin'
+                path.write_bytes(invalid)
+                paths.append(str(path))
+            invalid = bytearray(probe.read_bytes())
+            invalid[12] ^= 3  # map change without CRC repair
+            path = tmp / 'map-crc.bin'
+            path.write_bytes(invalid)
+            paths.append(str(path))
+            legacy = bytearray(probe.read_bytes())
+            struct.pack_into('<H', legacy, 4, 1)
+            struct.pack_into('<I', legacy, 12, 0)
+            struct.pack_into('<I', legacy, 8, zlib.crc32(legacy[16:]))
+            path = tmp / 'legacy-az.bin'
+            path.write_bytes(legacy)
+            subprocess.run([str(exe), '--legacy-az', str(path)], cwd=ROOT, check=True)
+            for key, tag, low, high, mid, mid_mm, max_mm in (
+                ('arsat-m-80-200-4-5-aperture', 1, 0x14AA, 0x1CAA, 0x1855, 135, 200),
+                ('sigma-21-35-3-5-4-2-aperture-test', 1, 0x1055, 0x1200, 0x1100, 25, 35),
+                ('asahi-smc-takumar-135-600-6-7-aperture-test', 2, 0x14AA, 0x1D00, 0x18AA, 280, 600),
+            ):
+                path = CONFIG.parent / (key + '.bin')
+                subprocess.run([str(exe), '--az', str(path), *map(str, (tag, low, high, mid, mid_mm, max_mm))], cwd=ROOT, check=True)
             arsat = catalog['arsat-m-80-200-4-5']
             for mm in (80, 135, 200):
                 zoom = build_profile(dict(arsat, focal_length_default_mm=mm))

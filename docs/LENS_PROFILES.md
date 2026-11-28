@@ -29,19 +29,19 @@ The default command generates all supported prime and constant-aperture zoom pro
 | aperture_min_f | Narrowest opening |
 | aperture_now_f | Fixed reported f-number, independent of mechanical aperture |
 
-The physical catalog aperture bounds (f/1–f/64, reference aperture no greater than f/9) are retained. AZ uses virtual selector bounds from the approved maps, with an initial aperture corresponding to its catalog default. The current profiles advertise only their respective map subrange. The v1 firmware validator permits exact mapped combinations beyond the normal aperture limits and retains the previous extended probe for diagnostics. This is not a persistent runtime mode identifier; dynamic focal reporting remains disabled. There is no iris control or sensing.
+The physical catalog aperture bounds (f/1–f/64, reference aperture no greater than f/9) are retained. AZ uses virtual selector bounds from the approved maps, with an initial aperture corresponding to its catalog default. The current profiles advertise only their respective map subrange. The v1 firmware validator permits exact mapped combinations beyond the normal aperture limits and retains the previous extended probe for diagnostics. These v1 exceptions never enable runtime switching. New AZ images use explicit v2 metadata. There is no iris control or sensing.
 
-## Binary format v1
+## Binary formats v1 and v2
 
 All integers in the header are little-endian. The file is exactly 559 bytes.
 
 | Offset | Size | Value |
 |---:|---:|---|
 | 0 | 4 | ASCII UKLP |
-| 4 | 2 | Schema version 1 |
+| 4 | 2 | Schema version 1 (fixed/DZ/legacy) or 2 (AZ) |
 | 6 | 2 | Total length 559 |
-| 8 | 4 | IEEE CRC32 of bytes 16–558 |
-| 12 | 4 | Reserved, zero |
+| 8 | 4 | IEEE CRC32 of bytes 16–558 (v1) or 12–558 (v2) |
+| 12 | 4 | Zero (v1); AZ map tag 1 = standard, 2 = telephoto (v2) |
 | 16 | 105 | 0x05 |
 | 121 | 43 | 0x07 |
 | 164 | 210 | 0x08 |
@@ -86,3 +86,5 @@ All four report the expected LensSpec, LensInfo, LensModel, Composite LensID, fo
 ## Stage 6A extension (v0.5.1)
 
 The existing 559-byte v1 packet layout now supports constant-aperture zoom profiles: nonzero ordered tele BCD endpoint in 0x08 and matching endpoint maximum-aperture BCD values. The focal pair in 0x05/0x28/0x35 remains equal to the stored default within the range. No new JSON fields, header fields, Flash layout or USB transfer format. Variable-aperture zooms are deferred. Older v0.5.0 firmware rejects these zoom images. See [Stage 6 plan](STAGE6_MANUAL_ZOOM.md).
+
+V2 uses the same packet offsets, length and USB Flash workflow as v1. Its CRC protects the map tag and all packet bytes. Firmware additionally checks the selected map against the declared focal range and initial aperture/focal pair. Only explicit v2 AZ activates runtime focal changes; v1 AZ probes remain fixed. Older firmware/uploader versions cannot load v2 images. The 20 fixed/DZ catalog images and embedded fallback remain v1, unchanged.

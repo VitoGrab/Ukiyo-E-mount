@@ -794,6 +794,8 @@ static void em_send_id(uint8_t id)
 	if (!p) {
 		return;
 	}
+	/* Publish a settled selection or a release target before a capture reply. */
+	if (id == 0x05u || id == 0x28u || id == 0x35u) ukiyo_az_apply_pending();
 	frame = p->frame;
 
 	/* The one reply with request-dependent content: message 0x34, the
@@ -1269,6 +1271,7 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 		 * a body ever commands an aperture this device does not have,
 		 * which is the only reason the channel matters here. */
 		em_aperture_req = (uint16_t)rx[6] | ((uint16_t)rx[7] << 8);
+		if (em_handshake_done && !em_shutdown_acked) ukiyo_az_release(em_aperture_req);
 		aperture_record(0x1Bu, em_aperture_req, 0u, 0u);
 	}
 
@@ -1302,11 +1305,11 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 
 	/* MESSAGE 0x03's APERTURE REQUEST.
 	 *
-	 * 0x03 is body state and this device acts on none of it, but pl[5..6]
+	 * 0x03 is body state; AZ observes the two aperture targets, while pl[5..6]
 	 * is the aperture the body is asking for (msg_0x03.md) -- and an
 	 * adapter with one fixed aperture wants to know if that is ever
-	 * something other than the one it has.  Recorded, not obeyed, exactly
-	 * as message 0x1B's is.
+	 * something other than the one it has. Only explicit v2 AZ may select
+	 * a focal length; no physical iris is driven.
 	 *
 	 * 6 header + 7 payload bytes needs 6 + 7 + 3 = 16. */
 	if (rx[3] != EM_CLASS_INIT && rx[5] == 0x03u && n >= 16) {
@@ -1314,6 +1317,8 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 		/* pl[7] follows the second aperture; require all eight payload bytes. */
 		if (n >= 17u) {
 			uint16_t first = (uint16_t)rx[9] | ((uint16_t)rx[10] << 8);
+			if (em_handshake_done && !em_shutdown_acked)
+				ukiyo_az_observe(first, em_m03_aperture, rx[13], millis());
 			aperture_record(0x03u, first, em_m03_aperture, rx[13]);
 		}
 		if (em_m03_n != 0xFFFFu) {
@@ -2555,6 +2560,7 @@ void em_pump_status(void)
 		return;
 	}
 	g_status_due = 0;
+	ukiyo_az_apply_pending();
 
 	em_msg_05[4] = g_reply_seq;
 	em_msg_06[4] = g_reply_seq;
@@ -2726,6 +2732,7 @@ static void em_session_reset(void)
 {
 	__disable_irq();
 	aperture_seen = 0u;
+	ukiyo_az_reset_candidate();
 	req_clear();
 	g_file_pending   = 0;
 	g_status_due     = 0;

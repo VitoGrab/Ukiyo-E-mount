@@ -10,7 +10,7 @@ Status: v0.411 development. Independent profile programming and switching have p
 | Application | 0x02000 | 0x3DFFF | 240 KiB |
 | Reserved profile region | 0x3E000 | 0x3FFFF | 8 KiB |
 
-The device has 256 KiB of internal Flash, 64-byte pages and 256-byte erase rows. A v1 image is 559 bytes (nine pages, three erase rows). Only the first image at the profile start is considered active; there is no multi-profile menu or file system. The remainder of the reservation is unused.
+The device has 256 KiB of internal Flash, 64-byte pages and 256-byte erase rows. A v1 or v2 image is 559 bytes (nine pages, three erase rows). V2 is used only by explicit AZ profiles; its metadata is CRC-protected. The USB transport and Flash layout are unchanged. Only the first image at the profile start is considered active; there is no multi-profile menu or file system. The remainder of the reservation is unused.
 
 The project linker script is derived from the [Seeed XIAO variant linker](https://github.com/Seeed-Studio/ArduinoCore-samd/blob/master/variants/XIAO_m0/linker_scripts/gcc/flash_with_bootloader.ld) and retains the original LGPL notice. Both PlatformIO environments select it. No section is emitted in the reserved region; absolute linker symbols identify its bounds. An explicit assertion protects the initialized RAM data load image as well as the application text region.
 

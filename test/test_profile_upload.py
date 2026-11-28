@@ -149,6 +149,12 @@ class UploadTests(unittest.TestCase):
         validate_image(image)
         self.assertEqual(focal_length_mm(image), 80)
         self.assertEqual(image, (ROOT / 'profiles/arsat-m-80-200-4-5-aperture.bin').read_bytes())
+        self.assertEqual(struct.unpack_from('<H', image, 4)[0], 2)
+        self.assertEqual(struct.unpack_from('<I', image, 12)[0], 1)
+        invalid = bytearray(image)
+        invalid[12] ^= 3
+        with self.assertRaises(UploadError):
+            validate_image(invalid)
 
     def test_zoom_invalid_input_and_cancel(self):
         profile = load_catalog()['arsat-m-80-200-4-5']

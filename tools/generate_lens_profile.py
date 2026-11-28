@@ -14,6 +14,7 @@ from prepare_lens_profiles import (ROOT, CONFIG, ProfileError, load_catalog,
 ORDER = [('05', 105), ('07', 43), ('08', 210), ('1b', 19),
          ('28', 44), ('35', 48), ('3f', 74)]
 SIZE = 559
+AZ_MAP_TAGS = {'standard': 1, 'telephoto': 2}
 BASE = ROOT / 'profiles' / 'base_packets.json'
 BCD_APERTURES = (0x10, 0x11, 0x12, 0x14, 0x16, 0x18, 0x20, 0x22,
                  0x25, 0x28, 0x32, 0x35, 0x40, 0x45, 0x50, 0x56,
@@ -42,8 +43,7 @@ def build_profile(p):
     mm = p['focal_length_default_mm']
     maximum, minimum, now = (av(p[k]) for k in
                               ('aperture_max_f', 'aperture_min_f', 'aperture_now_f'))
-    # Evidence-only selector profile: advertise internally consistent virtual
-    # limits without changing the physical lens record. No runtime zoom yet.
+    # AZ advertises virtual limits; physical optics remain in the catalog.
     if p['focal_length_source'] == 'aperture_zoom':
         maximum, minimum, now = selector_bounds(p)
     for key, offset in (('05', 30), ('28', 10), ('35', 10)):
@@ -76,6 +76,10 @@ def build_profile(p):
         put16(frame, 1, size)
         put16(frame, size - 3, sum(frame[1:-3]) & 0xffff)
     payload = b''.join(frames[key] for key, _ in ORDER)
+    if p['focal_length_source'] == 'aperture_zoom':
+        tag = AZ_MAP_TAGS[p['focal_length_map']]
+        protected = struct.pack('<I', tag) + payload
+        return struct.pack('<4sHHI', b'UKLP', 2, SIZE, zlib.crc32(protected)) + protected
     return struct.pack('<4sHHII', b'UKLP', 1, SIZE, zlib.crc32(payload), 0) + payload
 
 def fallback_header(data):

@@ -51,9 +51,9 @@ Both maps have 40 positions on the confirmed visible f/1–90, 1/3 EV grid. RAW 
 
 - `fixed`: prime, no map.
 - `default_zoom` ([DZ]): selected integer default focal at upload; aperture is independent.
-- `aperture_zoom` ([AZ]): `focal_length_map` is required; standard if maximum focal length is at most 210 mm, telephoto otherwise. Both optical endpoints and catalog default must appear exactly in the selected map. Unsupported ranges are rejected, not silently rounded. The generator advertises only the corresponding inclusive aperture subrange and initializes the aperture to the default's mapped value. The stored focal length remains fixed until dynamic reporting is implemented.
+- `aperture_zoom` ([AZ]): `focal_length_map` is required; standard if maximum focal length is at most 210 mm, telephoto otherwise. Both optical endpoints and catalog default must appear exactly in the selected map. Unsupported ranges are rejected, not silently rounded. The generator advertises only the corresponding inclusive aperture subrange and initializes the aperture to the default's mapped value. The stored focal length is the cold-start default. Explicit v2 AZ images enable dynamic focal reporting from settled selector events.
 - AZ virtual limits are written consistently into 0x08 and 0x05; virtual 0x08 BCD maximum is capped at f/9 by the existing representation. The current three AZ records have starting apertures below this cap. The physical optical values in JSON remain separate, and independent capture aperture reporting is future work.
-- v1 BINs do not carry a dedicated persistent mode or map identifier. The firmware checks matching map ranges for extended aperture validation; it must not use that heuristic to activate dynamic behavior. Introduce an integrity-protected explicit mode/map before runtime switching.
+- v1 BINs do not carry a dedicated persistent mode or map identifier and never enable dynamic behavior. V2 AZ images carry a CRC-protected map tag (1 standard, 2 telephoto). See [binary format](LENS_PROFILES.md) and [Stage 6](STAGE6_MANUAL_ZOOM.md).
 
 | Profile | Map | Physical range | Selector RAW | Positions |
 |---|---|---|---|---:|
