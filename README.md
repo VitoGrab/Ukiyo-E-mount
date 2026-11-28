@@ -90,13 +90,13 @@ The numbered list below retains the complete long-term acceptance criteria.
 
 `config/protocol_identity.json` is the single source of truth for the project version and E-mount protocol revision.
 
-- The current development project version is `0.5.1` (Stages 6A–6B). For `0.MINOR.PATCH`, MINOR maps to the Sony firmware major byte and PATCH to the suffix byte: `0.4.11` -> `pl[6]=0x04`, `pl[5]=0x0B`; `0.5.0` -> `pl[6]=0x05`, `pl[5]=0x00`. The historic `0.411` label corresponds to `0.4.11`.
-- The suffix occupies one byte (0–255). The generated v0.5.1 identity is expected to render as `Ver.05.001`; the historical v0.411 identity was expected to render as `Ver.04.011`; `Ver.04.008` was observed in an earlier capture, not established as the current firmware identity.
+- The current development project version is `0.5.2` (Stage 6C, dynamic AZ). For `0.MINOR.PATCH`, MINOR maps to the Sony firmware major byte and PATCH to the suffix byte: `0.4.11` -> `pl[6]=0x04`, `pl[5]=0x0B`; `0.5.0` -> `pl[6]=0x05`, `pl[5]=0x00`. The historic `0.411` label corresponds to `0.4.11`.
+- The suffix occupies one byte (0–255). The generated v0.5.2 identity is expected to render as `Ver.05.002`; the historical v0.411 identity was expected to render as `Ver.04.011`; `Ver.04.008` was observed in an earlier capture, not established as the current firmware identity.
 - The a6000 test has also produced `Ver.04.003` after setting `pl[5]=0x03`, supporting the suffix mapping. The body-side reason that version MakerNotes appear only on some captures remains unresolved; retain [issue #3](https://github.com/VitoGrab/Ukiyo-E-mount/issues/3) as open.
 - `emount_protocol_version` remains `1.08`. The 1.31 experiment was not necessary for the EXIF fields and is not the selected baseline.
 - `tools/prepare_lens_profiles.py` derives both firmware bytes from `project_version`, generates firmware identity constants; the engine inserts them into message `0x07` and recalculates its checksum at initialization. There is no separate firmware-version override or duplicate version field.
 - `--verify-only` checks that all supported BINs, fallback header and firmware identity header match their sources.
-- Monitor startup, `h` help and status output use the generated `v0.5.1` label; there is no separate version command.
+- Monitor startup, `h` help and status output use the generated `v0.5.2` label; there is no separate version command.
 
 ### Stages 4.6.2–4.7: powerbank validation and cleanup
 
@@ -239,6 +239,8 @@ See [release notes](docs/releases/v0.5.0.md) and [Stage 5 evidence](docs/STAGE5_
 
 A0 no longer blocks USB profile programming, because direct 3V3 wiring energizes the sense divider from USB. The bus must be stopped and the camera physically detached. The interactive picker uses `[y/N]` confirmation and terminal-height pagination. The default uploader leaves the verified profile in Flash and the emulator OFF until USB is unplugged; no automatic reset on direct-power wiring. Runtime handshake and sleep behavior are unchanged. See [profile programming](docs/PROFILE_FLASH.md).
 
-### Stage 6A development — v0.5.1
+### Stage 6 development — v0.5.2
 
 This branch adds constant-aperture manual zoom identity and catalog-default focal reporting, retaining v1 profile compatibility for primes. The four catalog zoom profiles are experimental until hardware acceptance. See [Stage 6 plan](docs/STAGE6_MANUAL_ZOOM.md). Stage 6B adds a zoom-only default-focal prompt at upload, generating a customized image in memory without changing the catalog or firmware. Arsat identity and capture metadata at 80 mm and custom 189 mm passed on a6000. Stage 6C aperture observation and the maintainer-approved [standard/telephoto focal maps](docs/FOCAL_LENGTH_MAPS.md) constrain experimental AZ profiles to their selector ranges; explicit v2 AZ images now enable experimental dynamic focal switching (a6000 hardware acceptance pending). The existing zooms are labelled [DZ]; the two edge-case AZ entries are explicitly [TEST].
+
+Development milestone v0.5.2: dynamic Arsat AZ focal metadata confirmed on a6000 at 80, 100, 130 and 200 mm. The body overlay is not yet working; the new AZ-only 0x06 position experiment is pending hardware verification. See [milestone notes](docs/releases/v0.5.2.md).

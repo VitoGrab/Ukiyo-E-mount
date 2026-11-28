@@ -44,6 +44,21 @@ static void check_az_focal(unsigned mm) {
     assert(u16(em_msg_28 + 10) == focal && u16(em_msg_28 + 12) == focal);
     assert(u16(em_msg_35 + 10) == focal && u16(em_msg_35 + 12) == focal);
 }
+static void check_zoom_position(unsigned expected) {
+    uint8_t before[EM_LEN_06];
+    memcpy(before, em_msg_06, sizeof(before));
+    assert(ukiyo_az_zoom_position() == expected);
+    ukiyo_az_apply_zoom_position();
+    if (ukiyo_az_map()) {
+        assert(u16(em_msg_06 + 10) == expected + 0x1000u);
+        assert(u16(em_msg_06 + 17) == expected);
+        for (unsigned i = 0; i < sizeof(before); ++i)
+            if (i != 10u && i != 11u && i != 17u && i != 18u)
+                assert(before[i] == em_msg_06[i]);
+    } else {
+        assert(memcmp(before, em_msg_06, sizeof(before)) == 0);
+    }
+}
 static void stable(uint16_t raw, uint32_t start) {
     for (unsigned i = 0; i <= 5; ++i)
         ukiyo_az_observe(raw, raw, 0x1Cu, start + i * 40u);
@@ -61,6 +76,7 @@ int main(int argc, char **argv) {
         ukiyo_az_release(0x1CAAu);
         ukiyo_az_apply_pending();
         check_az_focal(80u);
+        check_zoom_position(0u);
         puts("LEGACY_AZ_FIXED=PASS");
         return 0;
     }
@@ -77,8 +93,9 @@ int main(int argc, char **argv) {
         const unsigned initial_mm = ukiyo_az_focal_mm();
         assert(ukiyo_az_map() == tag && ukiyo_az_current_raw() == lo);
         assert(ukiyo_az_changes() == 0u);
-        uint8_t original06[EM_LEN_06];
-        memcpy(original06, em_msg_06, sizeof(original06));
+        check_zoom_position(0u);
+        const unsigned mid_position = ((mid_mm - initial_mm) * 16384u +
+            (max_mm - initial_mm) / 2u) / (max_mm - initial_mm);
         /* Reject initialization, unequal fields, ramp values and range violations. */
         for (unsigned i = 0; i <= 5; ++i) {
             ukiyo_az_observe(hi, hi, 0x94u, i * 40u);
@@ -98,6 +115,7 @@ int main(int argc, char **argv) {
         check_az_focal(initial_mm); /* ISR does not touch TX templates */
         ukiyo_az_apply_pending();
         check_az_focal(mid_mm);
+        check_zoom_position(mid_position);
         assert(ukiyo_az_current_raw() == mid && ukiyo_az_changes() == 1u);
         /* Reset on short wake preserves the last applied focal but clears dwell. */
         ukiyo_az_observe(hi, hi, 0x1Cu, 1800u);
@@ -109,6 +127,7 @@ int main(int argc, char **argv) {
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
         check_az_focal(max_mm);
+        check_zoom_position(0x4000u);
         assert(ukiyo_az_current_raw() == hi && ukiyo_az_changes() == 2u);
         ukiyo_az_release((uint16_t)(hi + 1u));
         ukiyo_az_apply_pending();
@@ -124,7 +143,7 @@ int main(int argc, char **argv) {
         assert(ukiyo_az_changes() == 3u);
         assert(u16(em_msg_05 + 6) == lo && u16(em_msg_1B + 6) == lo);
         assert(u16(em_msg_08 + 6) == lo && u16(em_msg_08 + 8) == hi);
-        assert(memcmp(original06, em_msg_06, sizeof(original06)) == 0);
+        check_zoom_position(0u);
         assert(memcmp(snapshot, em_msg_01, sizeof(snapshot)) == 0);
         ukiyo_profile_apply();
         check_az_focal(initial_mm);
@@ -137,6 +156,7 @@ int main(int argc, char **argv) {
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
         check_az_focal(58u);
+        check_zoom_position(0u);
         puts("AZ_DYNAMIC=PASS");
         return 0;
     }
@@ -163,6 +183,7 @@ int main(int argc, char **argv) {
         ukiyo_az_release(0x1CAAu);
         ukiyo_az_apply_pending();
         check_az_focal(focal / 10u);
+        check_zoom_position(0u);
         puts("ARSAT_PROFILE=PASS");
         return 0;
     }

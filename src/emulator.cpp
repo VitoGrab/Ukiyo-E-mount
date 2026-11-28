@@ -559,6 +559,7 @@ void status() {
   Serial.print("AZ_FOCAL_MM="); Serial.println(ukiyo_az_focal_mm());
   Serial.print("AZ_RAW=0x"); Serial.println(ukiyo_az_current_raw(), HEX);
   Serial.print("AZ_CHANGES="); Serial.println(ukiyo_az_changes());
+  Serial.print("AZ_ZOOM_POSITION=0x"); Serial.println(ukiyo_az_zoom_position(), HEX);
   Serial.print("BAD_FRAMES="); Serial.println(em_bad_frames);
   Serial.print("RX_SKIPPED_BYTES="); Serial.println(em_rx_skipped);
   Serial.print("REQUEST_DROPPED="); Serial.println(em_req_dropped);

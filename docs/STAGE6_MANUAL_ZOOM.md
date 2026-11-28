@@ -153,3 +153,20 @@ Status fields AZ_MAP (0/1/2), AZ_FOCAL_MM, AZ_RAW and AZ_CHANGES expose the curr
 Hardware test: build/upload Debug, upload a new v2 AZ profile, reset with safe isolated-sense wiring. Record initial status, then slow dial steps, rapid sweep with settling, direct shutter release, short sleep/wake, and both endpoint/intermediate JPEGs. Arsat f/5 -> 80 mm, f/18 -> 135 mm, f/81 -> 200 mm; Sigma f/1.1 -> 21 mm, f/1.4 -> 25 mm, f/2 -> 35 mm; Takumar f/5 -> 135 mm, f/20 -> 280 mm, f/90 -> 600 mm. Repeat Helios and Arsat DZ for regression. Do not claim overlay, dynamic EXIF, 600 mm capture or wake behavior verified until hardware evidence is available.
 
 Offline verification: an isolated copy of the new C selector core was compiled with cc -std=c99 -Wall -Wextra -Werror and AddressSanitizer/UndefinedBehaviorSanitizer using stub packet arrays and the canonical maps. It accepted exactly the 40 intended RAW codes across the full u16 domain, passed every selector position in each of the three profile ranges, and passed invalid/init/ramp/gap/dwell, immediate release, timer-wrap, repeated-value and disabled-mode cases. This is a core test, not a complete firmware build or native repository suite. Git tree inspection confirms that only the three AZ BINs changed; all 20 v1 fixed/DZ BINs are unchanged. Full integration tests and hardware acceptance remain pending.
+
+### 6C-3 hardware evidence: dynamic AZ focal reporting
+
+Maintainer-reported Sony a6000 JPEG metadata from v0.5.1 commit `25016c2ab83693b0db9e6831c88ee5393974c4c3`. Original JPEG files were not independently inspected.
+
+| File | Arsat AZ selector | EXIF and Sony focal | 35 mm equivalent | LensZoomPosition |
+|---|---:|---:|---:|---:|
+| DSC04892.JPG | f/5 | 80 mm | 120 mm | 0% |
+| DSC04893.JPG | f/81 | 200 mm | 300 mm | 0% |
+| DSC04894.JPG | f/8 | 100 mm | 150 mm | 0% |
+| DSC04895.JPG | f/16 | 130 mm | 195 mm | 0% |
+
+All four preserve the rated 80–200 mm range, ARSAT M 80-200mm f4.5 [AZ] model, MF and no AF points used. Dynamic capture focal reporting is confirmed for these four positions. Virtual aperture remains visible in FNumber and nameplate metadata. No transient focal-length overlay appeared on the body; LensZoomPosition remained 0%. Live status delivery and direct-release timing have not been independently isolated by these EXIF excerpts. The maintainer prioritizes the overlay, not the MakerNote percentage. The working AZ milestone is designated v0.5.2; full Stage 6 acceptance is still open.
+
+### 6C-4 first 0x06 position experiment (v0.5.2)
+
+Upstream [0x06 analysis](https://github.com/weiziqian/E-mount-protocol-RE/blob/main/docs/msg_0x06.md) suggests two position fields; actual a6000 overlay and MakerNote sources are not established. After the MF override, explicit v2 AZ only replaces payload[4..5] and [11..12] (frame offsets 10..11, 17..18). Position B is round((applied_focal - min_focal) * 16384 / (max_focal - min_focal)); position A = B + 4096. Both are unsigned little-endian. At wide/mid/tele the synthetic positions span 0x0000–0x4000. These are normalized focal positions, not measured mechanical encoders. The experiment does not modify 0x05 flags, 0x08 capabilities, lens ID, focus behavior or packet tails. Existing AZ v2 images are unchanged; v1, including DZ and primes, retains the previous 0x06 baseline. The new AZ_ZOOM_POSITION status field reports B. Test the same four Arsat positions and observe the body without shutter release, then inspect capture EXIF. If no overlay appears, investigate the 0x05 pl[95] and 0x08 capability fields separately. A positive overlay alone is sufficient for this experiment; a changed percentage is optional. Build identity is 0.5.2, protocol 1.08; no release tag or main merge in this step.

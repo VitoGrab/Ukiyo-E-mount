@@ -83,6 +83,8 @@ static void ukiyo_mf_override_status06(void)
     uint8_t i;
     const uint8_t *pl = ukiyo_voigt_06;
     for (i = 0; i < 39u; ++i) em_msg_06[6u + i] = pl[i];
+    /* AZ-only position experiment, after the MF baseline has been restored. */
+    ukiyo_az_apply_zoom_position();
 }
 
 

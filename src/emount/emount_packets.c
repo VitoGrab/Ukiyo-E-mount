@@ -394,6 +394,33 @@ uint16_t ukiyo_az_current_raw(void)
 }
 uint32_t ukiyo_az_changes(void) { return az_changes; }
 
+/* Experimental normalized mechanical position, not a measured encoder.
+ * Derived from the applied (TX-visible) focal, never the ISR mailbox. */
+uint16_t ukiyo_az_zoom_position(void)
+{
+    if (!az_mode || az_lo >= az_hi || az_hi >= UKIYO_FOCAL_MAP_SIZE ||
+        az_applied < az_lo || az_applied > az_hi) return 0u;
+    const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
+        ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
+    const uint32_t span = (uint32_t)map[az_hi] - map[az_lo];
+    const uint32_t offset = (uint32_t)map[az_applied] - map[az_lo];
+    return (uint16_t)((offset * 0x4000u + span / 2u) / span);
+}
+
+void ukiyo_az_apply_zoom_position(void)
+{
+    if (!az_mode) return;
+    const uint16_t b = ukiyo_az_zoom_position();
+    const uint16_t a = (uint16_t)(b + 0x1000u);
+    /* 0x06 payload[4..5], [11..12]; frame header is six bytes.
+     * Preserve every other MF byte and the optional answer/event tail.
+     * Called in main context before normal checksum/transmit processing. */
+    em_msg_06[10] = EM_LO(a);
+    em_msg_06[11] = EM_HI(a);
+    em_msg_06[17] = EM_LO(b);
+    em_msg_06[18] = EM_HI(b);
+}
+
 uint8_t ukiyo_profile_stage(const uint8_t *image, unsigned size)
 {
     if (!ukiyo_profile_validate(image, size)) return 0;
