@@ -1,6 +1,6 @@
 # Aperture zoom focal-length maps
 
-Status: maintainer-approved mapping, 2026-11-28. The two maps are stable user-facing conventions, not per-lens interpolation. The canonical machine-readable source is [focal_length_maps.json](../profiles/focal_length_maps.json); profile preparation generates and verifies [focal_length_maps.h](../include/emount/focal_length_maps.h). Aperture values are virtual controls, not physical iris measurements.
+Status: approved mapping, 2026-11-28. The two maps are stable user-facing conventions, not per-lens interpolation. The canonical machine-readable source is [focal_length_maps.json](../profiles/focal_length_maps.json); profile preparation generates and verifies [focal_length_maps.h](../include/emount/focal_length_maps.h). Aperture values are virtual controls, not physical iris measurements.
 
 Both maps have 40 positions on the confirmed visible f/1–90, 1/3 EV grid. RAW is authoritative; the camera may round nominal f-number labels differently. Index is zero-based: `RAW = 0x1000 + floor(index * 256 / 3)`. Never reinterpret ramp values as settled positions. The extended-range test found that some out-of-display values are accepted on the wire, but these are deliberately excluded from the user-facing maps.
 

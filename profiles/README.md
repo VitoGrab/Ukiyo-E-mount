@@ -1,6 +1,6 @@
 # Lens profiles
 
-The single editable source is [profiles.json](profiles.json), an array of lens records. Each supported entry generates `<profile_id>.bin`. The initial catalog contains 16 primes and four constant-aperture zoom entries supplied by the maintainer. Specifications are catalog inputs, not individually hardware-verified; check your exact lens variant.
+The single editable source is [profiles.json](profiles.json), an array of lens records. Each supported entry generates `<profile_id>.bin`. The initial catalog contains 16 primes and four constant-aperture zoom entries. Specifications are catalog inputs, not individually hardware-verified; check your exact lens variant.
 
 Prepare all supported profiles, embedded fallback and firmware identity from the repository root (also performed by the Build & Upload and interactive Upload Lens Profile tasks):
 
@@ -17,7 +17,7 @@ python3 tools/generate_lens_profile.py --verify-only
 
 Stage 6A generates the four constant-aperture zoom BINs and makes them selectable in the uploader. Catalog BINs retain the catalog default. Stage 6B permits an individual integer focal length during interactive upload without editing the catalog or rebuilding firmware. Dynamic in-camera selection is deferred (issue #5). Variable-aperture zooms are not supported in this stage. IDs must be unique lowercase kebab-case. The shared `base_packets.json` is the generator's protocol template input, not a lens record. Generation does not modify firmware.
 
-The firmware uses the embedded Helios fallback if no valid image is found in the reserved Flash region. Independent USB CDC programming, Helios/Hanimex switching, Pentacon programming with automatic reset, and Rubinar fixed-aperture behavior were validated by the maintainer on a6000; see [Flash programming](../docs/PROFILE_FLASH.md). See [format and validation](../docs/LENS_PROFILES.md).
+The firmware uses the embedded Helios fallback if no valid image is found in the reserved Flash region. Independent USB CDC programming, Helios/Hanimex switching, Pentacon programming with automatic reset, and Rubinar fixed-aperture behavior were validated on a6000; see [Flash programming](../docs/PROFILE_FLASH.md). See [format and validation](../docs/LENS_PROFILES.md).
 
 ## Optical specification review (2026-11-27)
 
@@ -26,7 +26,7 @@ The initial 20 records were cross-checked against catalogues and published lens 
 | Profile | Reference / review notes |
 |---|---|
 | helios-44m-4, helios-44-2 | [Zenith lens guide](https://www.cameramanuals.org/russian_pdf/zenith_guide-2.pdf); 58 mm f/2–16. |
-| hanimex-135-f2-8 | Variant-dependent: [Automatic f/16](https://m42lens.com/m42-lens-database/425-hanimex-automatic-135mm-f-2-8-16) and [Automatic MC Macro f/22](https://m42lens.com/m42-lens-database/429-hanimex-automatic-mc-macro-135mm-f-2-8-22). Keep maintainer's f/22 entry until the physical lens is checked. |
+| hanimex-135-f2-8 | Variant-dependent: [Automatic f/16](https://m42lens.com/m42-lens-database/425-hanimex-automatic-135mm-f-2-8-16) and [Automatic MC Macro f/22](https://m42lens.com/m42-lens-database/429-hanimex-automatic-mc-macro-135mm-f-2-8-22). Keep the current f/22 entry until the physical lens is checked. |
 | jupiter-9-85-2 | [M42 Jupiter-9](https://mattsclassiccameras.com/lenses/jupiter-9-85mm/); f/2–16. |
 | asahi-super-takumar-50-1-4, asahi-super-takumar-200-4 | [Pentax SL manual](https://cameramanuals.org/pentax_pdf/pentax_sl.pdf); f/1.4–16 and f/4–22. |
 | carl-zeiss-jena-pancolar-50-1-8 | [M42 Auto MC variant](https://m42lens.com/m42-lens-database/627-carl-zeiss-jena-ddr-pancolar-auto-mc-50mm-f-1-8-22). |
