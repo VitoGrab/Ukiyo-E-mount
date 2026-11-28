@@ -1338,9 +1338,13 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 	 * 6 header + 12 payload bytes needs 6 + 12 + 3 = 21. */
 	if (rx[3] != EM_CLASS_INIT && rx[5] == 0x03u && n >= 21 && rx[17] == 0) {
 		static uint8_t skip;
+		if (ukiyo_az_map()) {
+			ukiyo_az_observe_cycle(rx[16], rx[17]);
+		} else {
 
-		if (rx[16] >= 2u || (skip ^= 1u) == 0u) {
-			em_msg_06[EM06_CYCLE] ^= EM06_CYCLE_BIT;
+			if (rx[16] >= 2u || (skip ^= 1u) == 0u) {
+				em_msg_06[EM06_CYCLE] ^= EM06_CYCLE_BIT;
+			}
 		}
 	}
 
@@ -2567,6 +2571,7 @@ void em_pump_status(void)
 	em_msg_05[4] = g_reply_seq;
 	em_msg_06[4] = g_reply_seq;
 	status05_row_index();
+	ukiyo_az_apply_motion_status();
 
 	delay_us(EM_LEAD_US);
 	if (em_status05_len == EM05_LEN_LONG) {
@@ -2735,6 +2740,7 @@ static void em_session_reset(void)
 	__disable_irq();
 	aperture_seen = 0u;
 	ukiyo_az_reset_candidate();
+	ukiyo_az_reset_status();
 	req_clear();
 	g_file_pending   = 0;
 	g_status_due     = 0;

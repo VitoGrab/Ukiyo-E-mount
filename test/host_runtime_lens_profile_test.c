@@ -52,8 +52,11 @@ static void check_zoom_position(unsigned expected) {
     if (ukiyo_az_map()) {
         assert(u16(em_msg_06 + 10) == expected + 0x1000u);
         assert(u16(em_msg_06 + 17) == expected);
+        assert((em_msg_06[12] & 0x10u) != 0u);
+        assert((em_msg_06[12] & ~0x10u) == (before[12] & ~0x10u));
+        assert((em_msg_06[29] & ~0x40u) == (before[29] & ~0x40u));
         for (unsigned i = 0; i < sizeof(before); ++i)
-            if (i != 10u && i != 11u && i != 17u && i != 18u)
+            if (i != 10u && i != 11u && i != 12u && i != 17u && i != 18u && i != 29u)
                 assert(before[i] == em_msg_06[i]);
     } else {
         assert(memcmp(before, em_msg_06, sizeof(before)) == 0);
@@ -116,6 +119,33 @@ int main(int argc, char **argv) {
         ukiyo_az_apply_pending();
         check_az_focal(mid_mm);
         check_zoom_position(mid_position);
+        /* Pulse lasts exactly 16 periodic status updates. */
+        const uint8_t flags_other = em_msg_05[28] & (uint8_t)~0x40u;
+        for (unsigned i = 0; i < 16u; ++i) {
+            ukiyo_az_apply_motion_status();
+            assert(em_msg_05[28] == (flags_other | 0x40u));
+        }
+        ukiyo_az_apply_motion_status();
+        assert(em_msg_05[28] == flags_other);
+        /* Phase follows 0x03 cycle boundaries, not arbitrary status calls. */
+        ukiyo_az_reset_status();
+        ukiyo_az_apply_zoom_position();
+        assert((em_msg_06[29] & 0x40u) == 0u);
+        ukiyo_az_observe_cycle(3u, 1u);
+        ukiyo_az_apply_zoom_position();
+        assert((em_msg_06[29] & 0x40u) == 0u);
+        ukiyo_az_observe_cycle(3u, 0u);
+        ukiyo_az_apply_zoom_position();
+        assert((em_msg_06[29] & 0x40u) != 0u);
+        ukiyo_az_observe_cycle(3u, 0u);
+        ukiyo_az_apply_zoom_position();
+        assert((em_msg_06[29] & 0x40u) == 0u);
+        ukiyo_az_observe_cycle(1u, 0u);
+        ukiyo_az_apply_zoom_position();
+        assert((em_msg_06[29] & 0x40u) == 0u);
+        ukiyo_az_observe_cycle(1u, 0u);
+        ukiyo_az_apply_zoom_position();
+        assert((em_msg_06[29] & 0x40u) != 0u);
         assert(ukiyo_az_current_raw() == mid && ukiyo_az_changes() == 1u);
         /* Reset on short wake preserves the last applied focal but clears dwell. */
         ukiyo_az_observe(hi, hi, 0x1Cu, 1800u);
@@ -156,6 +186,10 @@ int main(int argc, char **argv) {
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
         check_az_focal(58u);
+        const uint8_t prime_flags = em_msg_05[28];
+        ukiyo_az_observe_cycle(2u, 0u);
+        ukiyo_az_apply_motion_status();
+        assert(em_msg_05[28] == prime_flags);
         check_zoom_position(0u);
         puts("AZ_DYNAMIC=PASS");
         return 0;

@@ -314,6 +314,11 @@ static uint32_t az_candidate_since, az_last_sample;
 static volatile uint8_t az_pending = AZ_INVALID_INDEX;
 static uint8_t az_applied = AZ_INVALID_INDEX;
 static uint32_t az_changes;
+/* Experimental UI notification: 16 emitted status frames after a change. */
+#define AZ_MOTION_FRAMES 16u
+static uint8_t az_motion_frames;
+static volatile uint8_t az_cycle_bit;
+static uint8_t az_cycle_skip;
 
 static uint8_t az_index(uint16_t raw)
 {
@@ -384,6 +389,7 @@ void ukiyo_az_apply_pending(void)
     az_put_focal(em_msg_35, 10u, focal);
     az_applied = index;
     ++az_changes;
+    az_motion_frames = AZ_MOTION_FRAMES;
 }
 
 uint8_t ukiyo_az_map(void) { return az_mode; }
@@ -407,18 +413,49 @@ uint16_t ukiyo_az_zoom_position(void)
     return (uint16_t)((offset * 0x4000u + span / 2u) / span);
 }
 
+/* RX-side cycle phase, independent of the mutable TX template. */
+void ukiyo_az_observe_cycle(uint8_t length, uint8_t frame)
+{
+    if (!az_mode || !length || frame != 0u) return;
+    if (length >= 2u || (az_cycle_skip ^= 1u) == 0u)
+        az_cycle_bit ^= 0x40u;
+}
+
+/* Cold apply or short-session reset, with the receive path quiescent. */
+void ukiyo_az_reset_status(void)
+{
+    az_motion_frames = 0u;
+    az_cycle_bit = 0u;
+    az_cycle_skip = 0u;
+}
+
+/* Main-context, immediately before the periodic 0x05 is assembled. */
+void ukiyo_az_apply_motion_status(void)
+{
+    if (!az_mode) return;
+    if (az_motion_frames) {
+        em_msg_05[28] |= 0x40u;
+        --az_motion_frames;
+    } else {
+        em_msg_05[28] &= (uint8_t)~0x40u;
+    }
+}
+
 void ukiyo_az_apply_zoom_position(void)
 {
     if (!az_mode) return;
     const uint16_t b = ukiyo_az_zoom_position();
     const uint16_t a = (uint16_t)(b + 0x1000u);
     /* 0x06 payload[4..5], [11..12]; frame header is six bytes.
+     * Also declare valid position and restore body-cycle phase for AZ.
      * Preserve every other MF byte and the optional answer/event tail.
      * Called in main context before normal checksum/transmit processing. */
     em_msg_06[10] = EM_LO(a);
     em_msg_06[11] = EM_HI(a);
     em_msg_06[17] = EM_LO(b);
     em_msg_06[18] = EM_HI(b);
+    em_msg_06[12] |= 0x10u; /* pl[6], position valid */
+    em_msg_06[29] = (uint8_t)((em_msg_06[29] & ~0x40u) | az_cycle_bit);
 }
 
 uint8_t ukiyo_profile_stage(const uint8_t *image, unsigned size)
@@ -462,6 +499,7 @@ void ukiyo_profile_apply(void)
     az_mode = profile_u16(image + 4) == 2u ? (uint8_t)profile_u32(image + 12) : UKIYO_AZ_NONE;
     az_changes = 0u;
     ukiyo_az_reset_candidate();
+    ukiyo_az_reset_status();
     az_lo = az_hi = az_pending = az_applied = AZ_INVALID_INDEX;
     if (az_mode) {
         az_lo = az_index(profile_u16(em_msg_08 + 6));

@@ -35,6 +35,10 @@ uint32_t ukiyo_az_changes(void);
 /* Experimental AZ-only 0x06 fields; main context, after MF override. */
 uint16_t ukiyo_az_zoom_position(void);
 void ukiyo_az_apply_zoom_position(void);
+/* RX cycle observer, reset with RX quiescent, periodic TX motion flag. */
+void ukiyo_az_observe_cycle(uint8_t length, uint8_t frame);
+void ukiyo_az_reset_status(void);
+void ukiyo_az_apply_motion_status(void);
 #ifdef __cplusplus
 }
 #endif
