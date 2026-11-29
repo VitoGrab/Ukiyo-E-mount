@@ -371,15 +371,15 @@ static void az_put_focal(uint8_t *p, unsigned offset, uint16_t value)
     p[offset + 3u] = EM_HI(value);
 }
 
-/* 6C-12: synthesize a wider maximum as focal length increases.
- * Eight thirds of a stop across 80..200 mm, rounded to the nearest
- * 1/3 EV selector step. This is not the physical Arsat aperture.
+/* 6C-13: synthesize a narrower maximum as focal length increases.
+ * Fourteen thirds of a stop across 80..200 mm, rounded to the nearest
+ * 1/3 EV selector step. Match the experimental f/1..5 nameplate.
  * Keep the three maximum-related descriptor bytes consistent. */
 static void az_apply_variable_max(uint16_t mm)
 {
     if (!az_variable_max_probe || mm < 80u || mm > 200u) return;
-    const unsigned steps = ((unsigned)(mm - 80u) * 8u + 60u) / 120u;
-    const uint8_t desc = EM_AV_DESC(selector_raw(14u - steps));
+    const unsigned steps = ((unsigned)(mm - 80u) * 14u + 60u) / 120u;
+    const uint8_t desc = EM_AV_DESC(selector_raw(steps));
     em_msg_05[50] = desc; /* pl[44] */
     em_msg_05[52] = desc; /* pl[46], unknown second aperture */
     em_msg_05[57] = desc; /* pl[51] */
@@ -387,6 +387,7 @@ static void az_apply_variable_max(uint16_t mm)
 
 uint8_t ukiyo_az_variable_max_probe(void) { return az_variable_max_probe; }
 uint8_t ukiyo_az_max_descriptor(void) { return em_msg_05[50]; }
+uint16_t ukiyo_az_iris_shift_max(void) { return profile_u16(em_msg_08 + 31u) & 0x0fffu; }
 
 void ukiyo_az_apply_pending(void)
 {
@@ -495,6 +496,17 @@ void ukiyo_profile_apply(void)
             profile_focal_bcd(em_msg_08 + 24) == 200 &&
             strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0);
         if (az_variable_max_probe) {
+            /* 0x08 rated endpoint apertures, BCD, and hypothesized AV
+             * delta in b12_IrisZmFNoShiftMax. Preserve high nibble and
+             * aperture-ring flags. Do not change accepted selector bounds. */
+            em_msg_08[26] = 0x10u; /* wide f/1 */
+            em_msg_08[27] = 0x50u; /* tele f/5 */
+            const uint16_t shift = (uint16_t)(selector_raw(14u) - selector_raw(0u));
+            em_msg_08[31] = EM_LO(shift);
+            em_msg_08[32] = (uint8_t)((em_msg_08[32] & 0xf0u) | (EM_HI(shift) & 0x0fu));
+            const uint16_t sum08 = profile_sum(em_msg_08, EM_LEN_08);
+            em_msg_08[EM_LEN_08 - 3u] = EM_LO(sum08);
+            em_msg_08[EM_LEN_08 - 2u] = EM_HI(sum08);
             az_apply_variable_max((uint16_t)(profile_u16(em_msg_05 + 30) / 10u));
             const uint16_t sum05 = profile_sum(em_msg_05, EM_LEN_05);
             em_msg_05[EM_LEN_05 - 3u] = EM_LO(sum05);
