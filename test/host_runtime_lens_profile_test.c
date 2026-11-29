@@ -76,8 +76,13 @@ static void check_capture_aperture(void) {
     ukiyo_az_prepare_capture_aperture(0x28u);
     ukiyo_az_prepare_capture_aperture(0x35u);
     if (ukiyo_az_map()) {
-        before28[15] = before35[15] = em_msg_08[6];
-        before28[16] = before35[16] = em_msg_08[7];
+        unsigned aperture = u16(em_msg_08 + 6);
+        if (strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0) {
+            assert(aperture == 0x14AAu);
+            aperture = 0x1455u;
+        }
+        before28[15] = before35[15] = (uint8_t)aperture;
+        before28[16] = before35[16] = (uint8_t)(aperture >> 8);
         assert(ukiyo_az_capture_reports() == count + 2u);
     } else assert(ukiyo_az_capture_reports() == count);
     assert(memcmp(before28, em_msg_28, sizeof(before28)) == 0);

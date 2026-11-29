@@ -404,7 +404,8 @@ uint8_t ukiyo_az_capture_allowed(void)
 uint32_t ukiyo_az_capture_reports(void) { return az_capture_reports; }
 
 /* Main context before 0x28/0x35 transmission, after focal update.
- * Scenario 1: the wide-open virtual limit (smallest allowed f-number).
+ * Scenario 2: Arsat AZ only, report the physical wide-open f/4.5,
+ * outside its virtual f/5..81 range. Other AZ profiles retain scenario 1.
  * Leave both 0x05 and 0x1B, all limits, and the stored BIN untouched. */
 void ukiyo_az_prepare_capture_aperture(uint8_t id)
 {
@@ -413,8 +414,13 @@ void ukiyo_az_prepare_capture_aperture(uint8_t id)
     if (id == 0x28u) frame = em_msg_28;
     else if (id == 0x35u) frame = em_msg_35;
     else return;
-    const uint16_t aperture = ukiyo_az_capture_allowed() ?
+    uint16_t aperture = ukiyo_az_capture_allowed() ?
         profile_u16(em_msg_08 + 6u) : 0u;
+    /* Deliberately narrow experiment; v2 does not store physical AV.
+     * 0x1455 is the camera's 1/3 EV grid value for displayed f/4.5. */
+    if (aperture == 0x14AAu &&
+        strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0)
+        aperture = 0x1455u;
     frame[15] = EM_LO(aperture);
     frame[16] = EM_HI(aperture);
     if (aperture) ++az_capture_reports;
