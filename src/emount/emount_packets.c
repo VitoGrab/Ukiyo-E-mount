@@ -374,6 +374,20 @@ static void az_put_focal(uint8_t *p, unsigned offset, uint16_t value)
     p[offset + 3u] = EM_HI(value);
 }
 
+/* 6C-7: distinguish the two live focal fields without changing the
+ * nominal selection, capture metadata or stored profile. The +/-0.2 mm
+ * offset is synthetic and deliberately stays within the declared range. */
+static void az_put_live_focal(uint16_t focal)
+{
+    const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
+        ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
+    const uint16_t tele = (uint16_t)(map[az_hi] * 10u);
+    const uint16_t first = (uint16_t)(focal == tele ? focal - 2u : focal + 2u);
+    az_put_focal(em_msg_05, 30u, focal);
+    em_msg_05[30] = EM_LO(first);
+    em_msg_05[31] = EM_HI(first);
+}
+
 void ukiyo_az_apply_pending(void)
 {
     if (!az_mode) return;
@@ -384,7 +398,7 @@ void ukiyo_az_apply_pending(void)
     const uint16_t focal = (uint16_t)(map[index] * 10u);
     /* Only main context writes frame bytes; em_transmit recomputes the
      * checksum. The ISR cannot tear a pair or modify a transmitting frame. */
-    az_put_focal(em_msg_05, 30u, focal);
+    az_put_live_focal(focal);
     az_put_focal(em_msg_28, 10u, focal);
     az_put_focal(em_msg_35, 10u, focal);
     az_applied = index;
@@ -393,7 +407,7 @@ void ukiyo_az_apply_pending(void)
 }
 
 uint8_t ukiyo_az_map(void) { return az_mode; }
-uint16_t ukiyo_az_focal_mm(void) { return (uint16_t)(profile_u16(em_msg_05 + 30) / 10u); }
+uint16_t ukiyo_az_focal_mm(void) { return (uint16_t)(profile_u16(em_msg_05 + 32) / 10u); }
 uint16_t ukiyo_az_current_raw(void)
 {
     return az_mode && az_applied != AZ_INVALID_INDEX ? (uint16_t)selector_raw(az_applied) : 0u;
@@ -458,38 +472,6 @@ void ukiyo_az_apply_zoom_position(void)
     em_msg_06[29] = (uint8_t)((em_msg_06[29] & ~0x40u) | az_cycle_bit);
 }
 
-/* 6C-6: complete the documented native descriptor runs missing from
- * our current template. These are candidate capability data, NOT known
- * zoom-specific fields. Preserve profile optics, focus, identity and the
- * existing full-frame/status-length negotiation bits. */
-void ukiyo_az_apply_descriptor_probe(void)
-{
-    if (!az_mode) return;
-    static const uint8_t run_5f[] = { 0x01u, 0x01u, 0x01u, 0x09u, 0x09u };
-    static const uint8_t run_69[] = { 0xE6u, 0x80u, 0xDDu, 0x52u };
-    static const uint8_t run_6e[] = { 0xD0u, 0xDDu, 0xDFu, 0xF0u };
-    static const uint8_t run_73[] = { 0x08u, 0xA0u, 0xDDu, 0xE0u };
-    static const uint8_t run_85[] = { 0x84u, 0x64u, 0x27u };
-    static const uint8_t run_89[] = { 0x06u, 0x10u, 0xFFu, 0x33u };
-    static const uint8_t run_9f[] = { 0x0Cu, 0x0Cu };
-    static const uint8_t run_b0[] = { 0x07u, 0x07u, 0xFFu };
-    memcpy(em_msg_08 + 6u + 0x5Fu, run_5f, sizeof(run_5f));
-    memcpy(em_msg_08 + 6u + 0x69u, run_69, sizeof(run_69));
-    memcpy(em_msg_08 + 6u + 0x6Eu, run_6e, sizeof(run_6e));
-    memcpy(em_msg_08 + 6u + 0x73u, run_73, sizeof(run_73));
-    memcpy(em_msg_08 + 6u + 0x85u, run_85, sizeof(run_85));
-    memcpy(em_msg_08 + 6u + 0x89u, run_89, sizeof(run_89));
-    memcpy(em_msg_08 + 6u + 0x9Fu, run_9f, sizeof(run_9f));
-    memcpy(em_msg_08 + 6u + 0xB0u, run_b0, sizeof(run_b0));
-    /* SELP1650 has bits 2/3 set; their meaning is unknown. Retain bits
-     * 5/6 and every other existing bit (0xE1 -> 0xED). */
-    em_msg_08[6u + 13u] |= 0x0Cu;
-    /* Match the standard template checksum convention. */
-    const uint16_t sum = profile_sum(em_msg_08, EM_LEN_08);
-    em_msg_08[EM_LEN_08 - 3u] = EM_LO(sum);
-    em_msg_08[EM_LEN_08 - 2u] = EM_HI(sum);
-}
-
 uint8_t ukiyo_profile_stage(const uint8_t *image, unsigned size)
 {
     if (!ukiyo_profile_validate(image, size)) return 0;
@@ -537,6 +519,10 @@ void ukiyo_profile_apply(void)
         az_lo = az_index(profile_u16(em_msg_08 + 6));
         az_hi = az_index(profile_u16(em_msg_08 + 8));
         az_pending = az_applied = az_index(profile_u16(em_msg_05 + 6));
+        az_put_live_focal(profile_u16(em_msg_05 + 32));
+        const uint16_t sum05 = profile_sum(em_msg_05, EM_LEN_05);
+        em_msg_05[EM_LEN_05 - 3u] = EM_LO(sum05);
+        em_msg_05[EM_LEN_05 - 2u] = EM_HI(sum05);
     }
     /* These fields belong to the executing firmware, never the profile. */
     em_msg_07[8] = EM_LO(UKIYO_PROTOCOL_U16);

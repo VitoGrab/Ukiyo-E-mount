@@ -40,7 +40,15 @@ static void check(unsigned focal, unsigned id, unsigned maximum,
 static void check_az_focal(unsigned mm) {
     const unsigned focal = mm * 10u;
     assert(ukiyo_az_focal_mm() == mm);
-    assert(u16(em_msg_05 + 30) == focal && u16(em_msg_05 + 32) == focal);
+    unsigned first = focal;
+    if (ukiyo_az_map()) {
+        const unsigned bcd = ((unsigned)em_msg_08[24] << 8) | em_msg_08[25];
+        const unsigned tele = ((bcd >> 12) & 15u) * 1000u +
+                              ((bcd >> 8) & 15u) * 100u +
+                              ((bcd >> 4) & 15u) * 10u + (bcd & 15u);
+        first = mm == tele ? focal - 2u : focal + 2u;
+    }
+    assert(u16(em_msg_05 + 30) == first && u16(em_msg_05 + 32) == focal);
     assert(u16(em_msg_28 + 10) == focal && u16(em_msg_28 + 12) == focal);
     assert(u16(em_msg_35 + 10) == focal && u16(em_msg_35 + 12) == focal);
 }
@@ -62,56 +70,6 @@ static void check_zoom_position(unsigned expected) {
         assert(memcmp(before, em_msg_06, sizeof(before)) == 0);
     }
 }
-static void check_descriptor_probe(void) {
-    static const uint8_t expected[][2] = {
-        {0x5Fu, 0x01u},
-        {0x60u, 0x01u},
-        {0x61u, 0x01u},
-        {0x62u, 0x09u},
-        {0x63u, 0x09u},
-        {0x69u, 0xE6u},
-        {0x6Au, 0x80u},
-        {0x6Bu, 0xDDu},
-        {0x6Cu, 0x52u},
-        {0x6Eu, 0xD0u},
-        {0x6Fu, 0xDDu},
-        {0x70u, 0xDFu},
-        {0x71u, 0xF0u},
-        {0x73u, 0x08u},
-        {0x74u, 0xA0u},
-        {0x75u, 0xDDu},
-        {0x76u, 0xE0u},
-        {0x85u, 0x84u},
-        {0x86u, 0x64u},
-        {0x87u, 0x27u},
-        {0x89u, 0x06u},
-        {0x8Au, 0x10u},
-        {0x8Bu, 0xFFu},
-        {0x8Cu, 0x33u},
-        {0x9Fu, 0x0Cu},
-        {0xA0u, 0x0Cu},
-        {0xB0u, 0x07u},
-        {0xB1u, 0x07u},
-        {0xB2u, 0xFFu}
-    };
-    uint8_t before[EM_LEN_08], after[EM_LEN_08];
-    memcpy(before, em_msg_08, sizeof(before));
-    memcpy(after, before, sizeof(after));
-    if (ukiyo_az_map()) {
-        after[6u + 13u] |= 0x0Cu;
-        for (unsigned i = 0; i < sizeof(expected)/sizeof(expected[0]); ++i)
-            after[6u + expected[i][0]] = expected[i][1];
-        unsigned sum = 0;
-        for (unsigned i = 1; i < EM_LEN_08 - 3u; ++i) sum += after[i];
-        after[EM_LEN_08 - 3u] = (uint8_t)sum;
-        after[EM_LEN_08 - 2u] = (uint8_t)(sum >> 8);
-    }
-    ukiyo_az_apply_descriptor_probe();
-    assert(memcmp(after, em_msg_08, sizeof(after)) == 0);
-    /* Idempotent, no additional changes on reapplication. */
-    ukiyo_az_apply_descriptor_probe();
-    assert(memcmp(after, em_msg_08, sizeof(after)) == 0);
-}
 static void stable(uint16_t raw, uint32_t start) {
     for (unsigned i = 0; i <= 5; ++i)
         ukiyo_az_observe(raw, raw, 0x1Cu, start + i * 40u);
@@ -129,7 +87,6 @@ int main(int argc, char **argv) {
         ukiyo_az_release(0x1CAAu);
         ukiyo_az_apply_pending();
         check_az_focal(80u);
-        check_descriptor_probe();
         check_zoom_position(0u);
         puts("LEGACY_AZ_FIXED=PASS");
         return 0;
@@ -147,7 +104,6 @@ int main(int argc, char **argv) {
         const unsigned initial_mm = ukiyo_az_focal_mm();
         assert(ukiyo_az_map() == tag && ukiyo_az_current_raw() == lo);
         assert(ukiyo_az_changes() == 0u);
-        check_descriptor_probe();
         check_zoom_position(0u);
         const unsigned mid_position = ((mid_mm - initial_mm) * 16384u +
             (max_mm - initial_mm) / 2u) / (max_mm - initial_mm);
@@ -238,7 +194,6 @@ int main(int argc, char **argv) {
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
         check_az_focal(58u);
-        check_descriptor_probe();
         const uint8_t prime_flags = em_msg_05[28];
         ukiyo_az_observe_cycle(2u, 0u);
         ukiyo_az_apply_motion_status();
@@ -270,7 +225,6 @@ int main(int argc, char **argv) {
         ukiyo_az_release(0x1CAAu);
         ukiyo_az_apply_pending();
         check_az_focal(focal / 10u);
-        check_descriptor_probe();
         check_zoom_position(0u);
         puts("ARSAT_PROFILE=PASS");
         return 0;
@@ -285,8 +239,7 @@ int main(int argc, char **argv) {
         assert(u16(em_msg_05 + 6) == 0x14AAu && u16(em_msg_1B + 6) == 0x14AAu);
         assert(em_msg_05[50] == 45u && em_msg_05[52] == 45u &&
                em_msg_05[57] == 45u && em_msg_05[58] == 109u);
-        assert(u16(em_msg_05 + 30) == 800u && u16(em_msg_28 + 10) == 800u &&
-               u16(em_msg_35 + 10) == 800u);
+        check_az_focal(80u);
         assert(strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0);
         puts("APERTURE_PROBE=PASS");
         return 0;

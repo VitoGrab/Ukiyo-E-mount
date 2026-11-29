@@ -39,8 +39,6 @@ void ukiyo_az_apply_zoom_position(void);
 void ukiyo_az_observe_cycle(uint8_t length, uint8_t frame);
 void ukiyo_az_reset_status(void);
 void ukiyo_az_apply_motion_status(void);
-/* Experimental AZ-only init descriptor; apply after cold profile load. */
-void ukiyo_az_apply_descriptor_probe(void);
 #ifdef __cplusplus
 }
 #endif
