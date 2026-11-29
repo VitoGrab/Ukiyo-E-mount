@@ -316,7 +316,15 @@ static uint8_t az_applied = AZ_INVALID_INDEX;
 static uint32_t az_changes;
 /* Experimental UI notification: 16 emitted status frames after a change. */
 #define AZ_MOTION_FRAMES 16u
+#define AZ_RELEASE_BIT 0x80u
+#define AZ_PRELUDE_FRAMES 2u
+#define AZ_RAMP_FRAMES 12u
+#ifndef UKIYO_AZ_TIMING_PROBE
+#define UKIYO_AZ_TIMING_PROBE 1
+#endif
 static uint8_t az_motion_frames;
+static uint8_t az_ramp_active, az_ramp_step;
+static uint16_t az_live_focal, az_ramp_from, az_wire_position;
 static volatile uint8_t az_cycle_bit;
 static uint8_t az_cycle_skip;
 
@@ -350,7 +358,8 @@ void ukiyo_az_observe(uint16_t first, uint16_t second, uint8_t flags, uint32_t m
         az_candidate_since = ms;
     }
     az_last_sample = ms;
-    if ((uint32_t)(ms - az_candidate_since) >= AZ_SETTLE_MS)
+    if ((uint32_t)(ms - az_candidate_since) >= AZ_SETTLE_MS &&
+        az_pending != (uint8_t)(index | AZ_RELEASE_BIT))
         az_pending = index;
 }
 
@@ -361,7 +370,7 @@ void ukiyo_az_release(uint16_t raw)
     /* On a6000 M, 0x1B is the actual dial target at capture. Accept an
      * exact in-range release command even before the live ramp settles. */
     if (index >= az_lo && index <= az_hi) {
-        az_pending = index;
+        az_pending = (uint8_t)(index | AZ_RELEASE_BIT);
         ukiyo_az_reset_candidate();
     }
 }
@@ -374,58 +383,81 @@ static void az_put_focal(uint8_t *p, unsigned offset, uint16_t value)
     p[offset + 3u] = EM_HI(value);
 }
 
-/* 6C-7: distinguish the two live focal fields without changing the
- * nominal selection, capture metadata or stored profile. The +/-0.2 mm
- * offset is synthetic and deliberately stays within the declared range. */
-static void az_put_live_focal(uint16_t focal)
+static uint16_t az_position_for_focal(uint16_t focal)
 {
+    if (!az_mode || az_lo >= az_hi || az_hi >= UKIYO_FOCAL_MAP_SIZE) return 0u;
     const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
         ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
-    const uint16_t tele = (uint16_t)(map[az_hi] * 10u);
-    const uint16_t first = (uint16_t)(focal == tele ? focal - 2u : focal + 2u);
-    az_put_focal(em_msg_05, 30u, focal);
-    em_msg_05[30] = EM_LO(first);
-    em_msg_05[31] = EM_HI(first);
+    const uint32_t lo = (uint32_t)map[az_lo] * 10u;
+    const uint32_t hi = (uint32_t)map[az_hi] * 10u;
+    if (focal <= lo) return 0u;
+    if (focal >= hi) return 0x4000u;
+    return (uint16_t)(((focal - lo) * 0x4000u + (hi - lo) / 2u) / (hi - lo));
 }
+
+void ukiyo_az_snap_live(void)
+{
+    if (!az_mode || az_applied < az_lo || az_applied > az_hi) return;
+    az_live_focal = profile_u16(em_msg_28 + 10);
+    az_put_focal(em_msg_05, 30u, az_live_focal);
+    az_wire_position = az_position_for_focal(az_live_focal);
+    az_ramp_active = az_ramp_step = 0u;
+}
+
+static uint16_t az_ease_focal(uint16_t from, uint16_t to, unsigned k)
+{
+    /* Integer smoothstep: accelerate then decelerate, exact endpoints. */
+    const uint32_t n = AZ_RAMP_FRAMES;
+    if (k >= n) return to;
+    const uint32_t den = n * n * n;
+    const uint32_t num = k * k * (3u * n - 2u * k);
+    const uint32_t mag = from <= to ? to - from : from - to;
+    const uint16_t offset = (uint16_t)((mag * num + den / 2u) / den);
+    return from <= to ? (uint16_t)(from + offset) : (uint16_t)(from - offset);
+}
+
+uint8_t ukiyo_az_timing_probe(void) { return UKIYO_AZ_TIMING_PROBE ? 1u : 0u; }
 
 void ukiyo_az_apply_pending(void)
 {
     if (!az_mode) return;
-    const uint8_t index = az_pending;
-    if (index == az_applied || index < az_lo || index > az_hi) return;
+    const uint8_t request = az_pending;
+    const uint8_t index = (uint8_t)(request & ~AZ_RELEASE_BIT);
+    if (index < az_lo || index > az_hi) return;
+    if (index == az_applied) {
+        if (request & AZ_RELEASE_BIT) ukiyo_az_snap_live();
+        return;
+    }
     const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
         ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
     const uint16_t focal = (uint16_t)(map[index] * 10u);
     /* Only main context writes frame bytes; em_transmit recomputes the
      * checksum. The ISR cannot tear a pair or modify a transmitting frame. */
-    az_put_live_focal(focal);
     az_put_focal(em_msg_28, 10u, focal);
     az_put_focal(em_msg_35, 10u, focal);
     az_applied = index;
     ++az_changes;
     az_motion_frames = AZ_MOTION_FRAMES;
+    if (!UKIYO_AZ_TIMING_PROBE || (request & AZ_RELEASE_BIT)) {
+        ukiyo_az_snap_live();
+    } else {
+        az_ramp_from = az_live_focal;
+        az_ramp_active = 1u;
+        az_ramp_step = 0u;
+    }
 }
 
 uint8_t ukiyo_az_map(void) { return az_mode; }
-uint16_t ukiyo_az_focal_mm(void) { return (uint16_t)(profile_u16(em_msg_05 + 32) / 10u); }
+uint16_t ukiyo_az_focal_mm(void) { return (uint16_t)(profile_u16(em_msg_28 + 10) / 10u); }
+uint16_t ukiyo_az_live_focal_raw(void) { return profile_u16(em_msg_05 + 30); }
 uint16_t ukiyo_az_current_raw(void)
 {
     return az_mode && az_applied != AZ_INVALID_INDEX ? (uint16_t)selector_raw(az_applied) : 0u;
 }
 uint32_t ukiyo_az_changes(void) { return az_changes; }
 
-/* Experimental normalized mechanical position, not a measured encoder.
- * Derived from the applied (TX-visible) focal, never the ISR mailbox. */
-uint16_t ukiyo_az_zoom_position(void)
-{
-    if (!az_mode || az_lo >= az_hi || az_hi >= UKIYO_FOCAL_MAP_SIZE ||
-        az_applied < az_lo || az_applied > az_hi) return 0u;
-    const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
-        ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
-    const uint32_t span = (uint32_t)map[az_hi] - map[az_lo];
-    const uint32_t offset = (uint32_t)map[az_applied] - map[az_lo];
-    return (uint16_t)((offset * 0x4000u + span / 2u) / span);
-}
+/* Actual synthetic position sent in the most recent periodic status. */
+uint16_t ukiyo_az_zoom_position(void) { return az_mode ? az_wire_position : 0u; }
 
 /* RX-side cycle phase, independent of the mutable TX template. */
 void ukiyo_az_observe_cycle(uint8_t length, uint8_t frame)
@@ -441,12 +473,27 @@ void ukiyo_az_reset_status(void)
     az_motion_frames = 0u;
     az_cycle_bit = 0u;
     az_cycle_skip = 0u;
+    az_ramp_active = az_ramp_step = 0u;
+    ukiyo_az_snap_live();
 }
 
 /* Main-context, immediately before the periodic 0x05 is assembled. */
 void ukiyo_az_apply_motion_status(void)
 {
     if (!az_mode) return;
+    if (az_ramp_active) {
+        /* Announce motion for two cycles, then lead the live focal by
+         * one cycle with position. Wire ordering remains 05 then 06. */
+        if (az_ramp_step >= AZ_PRELUDE_FRAMES) {
+            const unsigned k = az_ramp_step - AZ_PRELUDE_FRAMES + 1u;
+            const uint16_t goal = profile_u16(em_msg_28 + 10);
+            az_wire_position = az_position_for_focal(az_ease_focal(az_ramp_from, goal, k));
+            az_live_focal = az_ease_focal(az_ramp_from, goal, k - 1u);
+            az_put_focal(em_msg_05, 30u, az_live_focal);
+            if (k > AZ_RAMP_FRAMES) az_ramp_active = 0u;
+        }
+        ++az_ramp_step;
+    }
     if (az_motion_frames) {
         em_msg_05[28] |= 0x40u;
         --az_motion_frames;
@@ -513,17 +560,14 @@ void ukiyo_profile_apply(void)
     az_mode = profile_u16(image + 4) == 2u ? (uint8_t)profile_u32(image + 12) : UKIYO_AZ_NONE;
     az_changes = 0u;
     ukiyo_az_reset_candidate();
-    ukiyo_az_reset_status();
     az_lo = az_hi = az_pending = az_applied = AZ_INVALID_INDEX;
+    az_live_focal = az_ramp_from = az_wire_position = 0u;
     if (az_mode) {
         az_lo = az_index(profile_u16(em_msg_08 + 6));
         az_hi = az_index(profile_u16(em_msg_08 + 8));
         az_pending = az_applied = az_index(profile_u16(em_msg_05 + 6));
-        az_put_live_focal(profile_u16(em_msg_05 + 32));
-        const uint16_t sum05 = profile_sum(em_msg_05, EM_LEN_05);
-        em_msg_05[EM_LEN_05 - 3u] = EM_LO(sum05);
-        em_msg_05[EM_LEN_05 - 2u] = EM_HI(sum05);
     }
+    ukiyo_az_reset_status();
     /* These fields belong to the executing firmware, never the profile. */
     em_msg_07[8] = EM_LO(UKIYO_PROTOCOL_U16);
     em_msg_07[9] = EM_HI(UKIYO_PROTOCOL_U16);

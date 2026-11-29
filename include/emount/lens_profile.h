@@ -26,8 +26,11 @@ void ukiyo_profile_apply(void);
 void ukiyo_az_observe(uint16_t first, uint16_t second, uint8_t flags, uint32_t ms);
 void ukiyo_az_release(uint16_t raw);
 void ukiyo_az_reset_candidate(void);
-/* Main-context only: copy the accepted focal into all three TX templates. */
+/* Main-context: publish accepted capture focal; live status may ramp. */
 void ukiyo_az_apply_pending(void);
+void ukiyo_az_snap_live(void);
+uint8_t ukiyo_az_timing_probe(void);
+uint16_t ukiyo_az_live_focal_raw(void);
 uint8_t ukiyo_az_map(void);
 uint16_t ukiyo_az_focal_mm(void);
 uint16_t ukiyo_az_current_raw(void);

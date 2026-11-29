@@ -797,7 +797,8 @@ static void em_send_id(uint8_t id)
 		return;
 	}
 	/* Publish a settled selection or a release target before a capture reply. */
-	if (id == 0x05u || id == 0x28u || id == 0x35u) ukiyo_az_apply_pending();
+	if (id == 0x05u || id == 0x1Bu || id == 0x28u || id == 0x35u) ukiyo_az_apply_pending();
+	if (id == 0x28u || id == 0x35u) ukiyo_az_snap_live();
 	frame = p->frame;
 
 	/* The one reply with request-dependent content: message 0x34, the
