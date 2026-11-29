@@ -41,6 +41,19 @@ static void check_az_focal(unsigned mm) {
     const unsigned focal = mm * 10u;
     assert(ukiyo_az_focal_mm() == mm);
     assert(u16(em_msg_05 + 30) == focal && u16(em_msg_05 + 32) == focal);
+    const unsigned probe = ukiyo_az_map() == UKIYO_AZ_STANDARD &&
+        strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0;
+    assert(ukiyo_az_variable_max_probe() == probe);
+    unsigned expected = (u16(em_msg_08 + 6) - 3840u + 16u) / 32u;
+    if (probe) {
+        /* Independent table of quantized descriptor values, f/5..2. */
+        static const unsigned desc[] = {45u, 43u, 40u, 37u, 35u, 32u, 29u, 27u, 24u};
+        expected = desc[(mm - 80u + 7u) / 15u];
+    }
+    assert(ukiyo_az_max_descriptor() == expected);
+    assert(em_msg_05[50] == expected && em_msg_05[52] == expected &&
+           em_msg_05[57] == expected);
+    assert(em_msg_05[58] == (u16(em_msg_08 + 8) - 3840u + 16u) / 32u);
     assert(u16(em_msg_28 + 10) == focal && u16(em_msg_28 + 12) == focal);
     assert(u16(em_msg_35 + 10) == focal && u16(em_msg_35 + 12) == focal);
 }
@@ -148,6 +161,20 @@ int main(int argc, char **argv) {
         ukiyo_profile_apply();
         check_az_focal(initial_mm);
         assert(ukiyo_az_changes() == 0u);
+        if (ukiyo_az_variable_max_probe()) {
+            /* Sweep every Arsat selector step in both directions. */
+            uint8_t before[EM_LEN_05];
+            memcpy(before, em_msg_05, sizeof(before));
+            for (unsigned i = 0; i <= 48u; ++i) {
+                const unsigned step = i <= 24u ? i : 48u - i;
+                ukiyo_az_release((uint16_t)(4096u + (14u + step) * 256u / 3u));
+                ukiyo_az_apply_pending();
+                check_az_focal(80u + step * 5u);
+                for (unsigned j = 0; j < sizeof(before); ++j)
+                    if (j != 50u && j != 52u && j != 57u && (j < 30u || j > 33u))
+                        assert(em_msg_05[j] == before[j]);
+            }
+        }
         read_image("profiles/helios-44m-4.bin", image);
         assert(ukiyo_profile_stage(image, sizeof(image)));
         ukiyo_profile_apply();

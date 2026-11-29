@@ -314,6 +314,8 @@ static uint32_t az_candidate_since, az_last_sample;
 static volatile uint8_t az_pending = AZ_INVALID_INDEX;
 static uint8_t az_applied = AZ_INVALID_INDEX;
 static uint32_t az_changes;
+/* Temporary Arsat-only variable maximum aperture experiment. */
+static uint8_t az_variable_max_probe;
 
 static uint8_t az_index(uint16_t raw)
 {
@@ -369,6 +371,23 @@ static void az_put_focal(uint8_t *p, unsigned offset, uint16_t value)
     p[offset + 3u] = EM_HI(value);
 }
 
+/* 6C-12: synthesize a wider maximum as focal length increases.
+ * Eight thirds of a stop across 80..200 mm, rounded to the nearest
+ * 1/3 EV selector step. This is not the physical Arsat aperture.
+ * Keep the three maximum-related descriptor bytes consistent. */
+static void az_apply_variable_max(uint16_t mm)
+{
+    if (!az_variable_max_probe || mm < 80u || mm > 200u) return;
+    const unsigned steps = ((unsigned)(mm - 80u) * 8u + 60u) / 120u;
+    const uint8_t desc = EM_AV_DESC(selector_raw(14u - steps));
+    em_msg_05[50] = desc; /* pl[44] */
+    em_msg_05[52] = desc; /* pl[46], unknown second aperture */
+    em_msg_05[57] = desc; /* pl[51] */
+}
+
+uint8_t ukiyo_az_variable_max_probe(void) { return az_variable_max_probe; }
+uint8_t ukiyo_az_max_descriptor(void) { return em_msg_05[50]; }
+
 void ukiyo_az_apply_pending(void)
 {
     if (!az_mode) return;
@@ -382,6 +401,7 @@ void ukiyo_az_apply_pending(void)
     az_put_focal(em_msg_05, 30u, focal);
     az_put_focal(em_msg_28, 10u, focal);
     az_put_focal(em_msg_35, 10u, focal);
+    az_apply_variable_max(map[index]);
     az_applied = index;
     ++az_changes;
 }
@@ -461,12 +481,25 @@ void ukiyo_profile_apply(void)
      * deliberately remain fixed even when their virtual limits match a map. */
     az_mode = profile_u16(image + 4) == 2u ? (uint8_t)profile_u32(image + 12) : UKIYO_AZ_NONE;
     az_changes = 0u;
+    az_variable_max_probe = 0u;
     ukiyo_az_reset_candidate();
     az_lo = az_hi = az_pending = az_applied = AZ_INVALID_INDEX;
     if (az_mode) {
         az_lo = az_index(profile_u16(em_msg_08 + 6));
         az_hi = az_index(profile_u16(em_msg_08 + 8));
         az_pending = az_applied = az_index(profile_u16(em_msg_05 + 6));
+        az_variable_max_probe = (uint8_t)(az_mode == UKIYO_AZ_STANDARD &&
+            profile_u16(em_msg_08 + 6) == 0x14AAu &&
+            profile_u16(em_msg_08 + 8) == 0x1CAAu &&
+            profile_focal_bcd(em_msg_08 + 22) == 80 &&
+            profile_focal_bcd(em_msg_08 + 24) == 200 &&
+            strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0);
+        if (az_variable_max_probe) {
+            az_apply_variable_max((uint16_t)(profile_u16(em_msg_05 + 30) / 10u));
+            const uint16_t sum05 = profile_sum(em_msg_05, EM_LEN_05);
+            em_msg_05[EM_LEN_05 - 3u] = EM_LO(sum05);
+            em_msg_05[EM_LEN_05 - 2u] = EM_HI(sum05);
+        }
     }
     /* These fields belong to the executing firmware, never the profile. */
     em_msg_07[8] = EM_LO(UKIYO_PROTOCOL_U16);

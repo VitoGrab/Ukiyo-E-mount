@@ -32,6 +32,8 @@ uint8_t ukiyo_az_map(void);
 uint16_t ukiyo_az_focal_mm(void);
 uint16_t ukiyo_az_current_raw(void);
 uint32_t ukiyo_az_changes(void);
+uint8_t ukiyo_az_variable_max_probe(void);
+uint8_t ukiyo_az_max_descriptor(void);
 /* Experimental AZ-only 0x06 fields; main context, after MF override. */
 uint16_t ukiyo_az_zoom_position(void);
 void ukiyo_az_apply_zoom_position(void);
