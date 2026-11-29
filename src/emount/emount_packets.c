@@ -458,6 +458,38 @@ void ukiyo_az_apply_zoom_position(void)
     em_msg_06[29] = (uint8_t)((em_msg_06[29] & ~0x40u) | az_cycle_bit);
 }
 
+/* 6C-6: complete the documented native descriptor runs missing from
+ * our current template. These are candidate capability data, NOT known
+ * zoom-specific fields. Preserve profile optics, focus, identity and the
+ * existing full-frame/status-length negotiation bits. */
+void ukiyo_az_apply_descriptor_probe(void)
+{
+    if (!az_mode) return;
+    static const uint8_t run_5f[] = { 0x01u, 0x01u, 0x01u, 0x09u, 0x09u };
+    static const uint8_t run_69[] = { 0xE6u, 0x80u, 0xDDu, 0x52u };
+    static const uint8_t run_6e[] = { 0xD0u, 0xDDu, 0xDFu, 0xF0u };
+    static const uint8_t run_73[] = { 0x08u, 0xA0u, 0xDDu, 0xE0u };
+    static const uint8_t run_85[] = { 0x84u, 0x64u, 0x27u };
+    static const uint8_t run_89[] = { 0x06u, 0x10u, 0xFFu, 0x33u };
+    static const uint8_t run_9f[] = { 0x0Cu, 0x0Cu };
+    static const uint8_t run_b0[] = { 0x07u, 0x07u, 0xFFu };
+    memcpy(em_msg_08 + 6u + 0x5Fu, run_5f, sizeof(run_5f));
+    memcpy(em_msg_08 + 6u + 0x69u, run_69, sizeof(run_69));
+    memcpy(em_msg_08 + 6u + 0x6Eu, run_6e, sizeof(run_6e));
+    memcpy(em_msg_08 + 6u + 0x73u, run_73, sizeof(run_73));
+    memcpy(em_msg_08 + 6u + 0x85u, run_85, sizeof(run_85));
+    memcpy(em_msg_08 + 6u + 0x89u, run_89, sizeof(run_89));
+    memcpy(em_msg_08 + 6u + 0x9Fu, run_9f, sizeof(run_9f));
+    memcpy(em_msg_08 + 6u + 0xB0u, run_b0, sizeof(run_b0));
+    /* SELP1650 has bits 2/3 set; their meaning is unknown. Retain bits
+     * 5/6 and every other existing bit (0xE1 -> 0xED). */
+    em_msg_08[6u + 13u] |= 0x0Cu;
+    /* Match the standard template checksum convention. */
+    const uint16_t sum = profile_sum(em_msg_08, EM_LEN_08);
+    em_msg_08[EM_LEN_08 - 3u] = EM_LO(sum);
+    em_msg_08[EM_LEN_08 - 2u] = EM_HI(sum);
+}
+
 uint8_t ukiyo_profile_stage(const uint8_t *image, unsigned size)
 {
     if (!ukiyo_profile_validate(image, size)) return 0;

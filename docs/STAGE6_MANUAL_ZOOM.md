@@ -190,3 +190,24 @@ Retain the working position reporting. Overlay investigation remains separate. R
 Three related status changes are tested together, for explicit v2 AZ only: 0x06 pl[6] bit 4 set (position valid); 0x05 pl[22] bit 6 set for 16 emitted periodic status frames after each accepted focal change, then cleared; 0x06 pl[23] bit 6 toggles at a validated 0x03 cycle boundary (pl[11]=0, N=pl[10]>=2), or every second boundary for N=1. The cycle phase is kept independently of the TX buffer so the MF override no longer destroys it in AZ. Cold apply and short-session reset clear the motion pulse and cycle phase; focal selection is otherwise unchanged. The 16-frame pulse is an experimental duration, not a measured native zoom timing. Other status bits, focus mode, AZ positions, capture aperture, descriptors, lens IDs and all BINs remain unchanged. Prime/DZ behavior is untouched. If the body overlay appears, retain the combination and run prime regression; otherwise proceed to selected 0x08 capability fields. A positive result does not isolate which of the three bits is necessary.
 
 Separate future experiment: temporary Arsat AZ identity using the Sony FE 70–200 mm F4 G OSS ID, followed by a nonzero ID with no known assigned model. Verify exact IDs and classification before testing; an unlisted ID is not proof of an unassigned value. Compare body overlay, firmware-version MakerNotes (issue #3), MF, model identification and focal/aperture metadata. Known Sony ID spoofing may invoke lens-specific corrections and capabilities; do not make it a production default. Keep this test separate from status and descriptor experiments.
+
+### 6C-5 hardware result
+
+No visible change in the focal-length overlay was observed after the combined status experiment (commit `5c550a5c6a59e109d9dd9fa1d512b60de7326e6d`). Retain the three changes for now; they did not solve the overlay. Native Sony E PZ 18–105mm F4 G OSS reports LensSpecFeatures = E PZ G OSS, while Sigma 100–400mm F5–6.3 DG DN OS | C reports E only and still displays the overlay. PZ identification is therefore not necessary for this behavior.
+
+### 6C-6 native descriptor completion experiment (v0.5.2)
+
+The current 0x08 template already contains the first six documented native runs (0x28–0x53) and matches nine of the ten previously identified candidate offsets against the published native fill pattern. Exact zoom-specific values remain unresolved: upstream does not publish a complete multi-zoom bytewise capture comparison. Add the eight missing documented native runs from [0x08 analysis](https://github.com/weiziqian/E-mount-protocol-RE/blob/main/docs/msg_0x08.md), 29 payload bytes in total, and set bits 2/3 in pl[13] (0xE1 -> 0xED; keep the existing full-frame and status-length negotiation bits). These are combined experimental changes, not proven zoom or OSS capability flags. The ranges and data are:
+
+| Payload start | Bytes (hex) |
+|---|---|
+| 0x5F | 01 01 01 09 09 |
+| 0x69 | E6 80 DD 52 |
+| 0x6E | D0 DD DF F0 |
+| 0x73 | 08 A0 DD E0 |
+| 0x85 | 84 64 27 |
+| 0x89 | 06 10 FF 33 |
+| 0x9F | 0C 0C |
+| 0xB0 | 07 07 FF |
+
+Apply after cold profile loading, only for explicit AZ, with checksum refreshed. Preserve nameplate, selector limits, focus-source nibble, pl[85], lens ID, aperture-ring declaration and all BIN files. Retain 6C-5 status changes. No PZ, AF or OSS feature is intentionally enabled; the unknown descriptor bytes may have other effects. Test handshake, MF, overlay without capture, focal and zoom percentage in EXIF, and sleep/wake. If the experiment fails, isolate/revert the descriptor probe as appropriate before the separate Lens ID experiment. A positive outcome would require subsequent isolation of the responsible byte(s). No new release tag or version bump.

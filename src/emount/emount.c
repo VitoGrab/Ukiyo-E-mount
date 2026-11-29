@@ -2420,6 +2420,7 @@ void em_init(void)
 	/* Apply the selected lens profile before enabling the bus. */
 	ukiyo_profile_apply();
 	ukiyo_mf_init_profile();
+	ukiyo_az_apply_descriptor_probe();
 
 	/* protocol_init, 0x551c, replicated including the one non-obvious bit:
 	 * our chip select goes high FIRST and stays high across the whole
