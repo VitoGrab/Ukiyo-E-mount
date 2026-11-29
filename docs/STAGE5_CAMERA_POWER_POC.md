@@ -79,3 +79,22 @@ The maintainer confirmed body-only operation with the IDLE0 sleep optimization b
 ## Core firmware closure decision
 
 The maintainer chose to merge the functional Stage 5 prototype as v0.5.0, without an undervoltage LED warning or deeper sleep implementation. Production mode keeps software-controlled LEDs disabled. The next firmware milestone is manual zoom support, followed by systematic cross-body compatibility testing. Mechanical integration proceeds in parallel using separately purchased SELP1650 service contact assemblies rather than a donor lens. Outstanding electrical and production qualification items remain explicitly open.
+
+## Extended body-powered OFF-state retention — 2026-11-29
+
+| Parameter | Observation |
+| --- | --- |
+| Camera | Sony a6000 |
+| Supply | Ukiyo powered directly from body, no USB supply |
+| Start (Europe/Warsaw) | 04:17, battery indication 90% |
+| Auto power save | 1 minute |
+| Initial sleep | Screen extinguished after approximately one minute; only the green hardware power LED remained illuminated |
+| Camera switch | Moved to OFF approximately five minutes into the initial observation; exact transition time not recorded |
+| End | 13:16, battery indication 60% on wake |
+| Elapsed time | 8 h 59 min |
+| Indicated battery loss | 30 percentage points; mean 3.34 percentage points/hour across the complete observation |
+| Post-wake | Green LED still illuminated before switching ON; normal yellow LED indication returned on wake; battery indication subsequently dropped to 59% with display active |
+
+The persistent hardware power LED indicates that the adapter continued to receive sufficient supply for LED illumination while the camera switch was OFF. Normal wake after the overnight interval is a functional PASS; continuous MCU state and exact protocol wake path were not instrumentally verified. The LED observations are endpoint and initial observations, not a continuous recording. This confirms a substantial whole-system indicated battery loss under this setup, not the adapter's isolated current or a measured IDLE0 energy saving. The exact installed firmware commit, build environment, lens profile, battery condition/capacity, actual current, rail voltage and WFI residency were not recorded. The 59% reading after further active operation is not used for the primary rate. Battery gauge readings may be nonlinear and load-dependent.
+
+A native-lens comparison is planned for the following day. Use the same battery, similar initial charge, ambient conditions, one-minute sleep timeout, equivalent switch-to-OFF procedure and elapsed time, and record the indication immediately after switch-on and again after a consistent active interval. If feasible, a separate body-only control can distinguish baseline OFF-state consumption from native-lens retention. Do not connect USB to the directly body-powered XIAO. No additional power-management changes are authorized by this observation alone.
