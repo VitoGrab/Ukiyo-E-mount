@@ -30,6 +30,7 @@ void ukiyo_az_reset_candidate(void);
 void ukiyo_az_apply_pending(void);
 void ukiyo_az_snap_live(void);
 uint8_t ukiyo_az_timing_probe(void);
+uint16_t ukiyo_wire_lens_id(void);
 uint16_t ukiyo_az_live_focal_raw(void);
 uint8_t ukiyo_az_map(void);
 uint16_t ukiyo_az_focal_mm(void);

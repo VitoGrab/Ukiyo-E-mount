@@ -322,6 +322,12 @@ static uint32_t az_changes;
 #ifndef UKIYO_AZ_TIMING_PROBE
 #define UKIYO_AZ_TIMING_PROBE 1
 #endif
+#ifndef UKIYO_AZ_LENS_ID_PROBE
+#define UKIYO_AZ_LENS_ID_PROBE 0u
+#endif
+#if UKIYO_AZ_LENS_ID_PROBE > 0xffffu
+#error Invalid AZ Lens ID probe
+#endif
 static uint8_t az_motion_frames;
 static uint8_t az_ramp_active, az_ramp_step;
 static uint16_t az_live_focal, az_ramp_from, az_wire_position;
@@ -417,6 +423,7 @@ static uint16_t az_ease_focal(uint16_t from, uint16_t to, unsigned k)
 }
 
 uint8_t ukiyo_az_timing_probe(void) { return UKIYO_AZ_TIMING_PROBE ? 1u : 0u; }
+uint16_t ukiyo_wire_lens_id(void) { return profile_u16(em_msg_07 + 15); }
 
 void ukiyo_az_apply_pending(void)
 {
@@ -573,6 +580,11 @@ void ukiyo_profile_apply(void)
     em_msg_07[9] = EM_HI(UKIYO_PROTOCOL_U16);
     em_msg_07[11] = UKIYO_FIRMWARE_MINOR;
     em_msg_07[12] = UKIYO_FIRMWARE_MAJOR;
+    /* Temporary AZ-only wire identity, not a profile or catalog edit. */
+    if (az_mode && UKIYO_AZ_LENS_ID_PROBE) {
+        em_msg_07[15] = EM_LO(UKIYO_AZ_LENS_ID_PROBE);
+        em_msg_07[16] = EM_HI(UKIYO_AZ_LENS_ID_PROBE);
+    }
     uint16_t sum = profile_sum(em_msg_07, EM_LEN_07);
     em_msg_07[EM_LEN_07 - 3] = EM_LO(sum);
     em_msg_07[EM_LEN_07 - 2] = EM_HI(sum);

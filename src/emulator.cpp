@@ -556,6 +556,13 @@ void status() {
   Serial.print("PROTOCOL_TRACE_FROZEN="); Serial.println(em_trace_frozen());
   Serial.print("APERTURE_EVENTS_DROPPED="); Serial.println(em_aperture_event_dropped());
   Serial.print("AZ_MAP="); Serial.println(ukiyo_az_map());
+  Serial.print("AZ_TIMING_PROBE="); Serial.println(ukiyo_az_timing_probe());
+  Serial.print("WIRE_LENS_ID=0x"); Serial.println(ukiyo_wire_lens_id(), HEX);
+  const uint16_t body04 = em_body_04_pl7;
+  Serial.print("BODY_04_PL7=");
+  if (body04 <= 0xffu) { Serial.print("0x"); Serial.println(body04, HEX); }
+  else Serial.println("UNSEEN");
+  Serial.print("AZ_LIVE_FOCAL_RAW="); Serial.println(ukiyo_az_live_focal_raw());
   Serial.print("AZ_FOCAL_MM="); Serial.println(ukiyo_az_focal_mm());
   Serial.print("AZ_RAW=0x"); Serial.println(ukiyo_az_current_raw(), HEX);
   Serial.print("AZ_CHANGES="); Serial.println(ukiyo_az_changes());

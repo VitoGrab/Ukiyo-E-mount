@@ -353,6 +353,7 @@ volatile uint8_t  em_body_offer[8];
 volatile uint8_t  em_mode_val[EM_MODE_SLOTS];
 volatile uint16_t em_mode_count[EM_MODE_SLOTS];
 volatile uint8_t  em_mode_used;
+volatile uint16_t em_body_04_pl7 = 0x100u;
 volatile uint16_t em_tgt_ring[EM_TGT_RING];
 volatile uint16_t em_tgt_ring_n;
 volatile uint16_t em_t04_target;
@@ -1289,6 +1290,7 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 	 * 11 payload bytes need 6 header + 11 + 3 trailer = 20. */
 	if (rx[3] != EM_CLASS_INIT && rx[5] == 0x04u && n >= 20) {
 		uint8_t k;
+		em_body_04_pl7 = rx[13];
 
 		for (k = 0; k < em_mode_used; k++) {
 			if (em_mode_val[k] == rx[16]) {
@@ -2417,6 +2419,7 @@ void em_init(void)
 {
 	em_t_init_done = 0;
 	aperture_seen = 0u;
+	em_body_04_pl7 = 0x100u;
 	uint32_t ukiyo_boot_start_ms = millis();
 	/* Apply the selected lens profile before enabling the bus. */
 	ukiyo_profile_apply();
@@ -2742,6 +2745,7 @@ static void em_session_reset(void)
 	aperture_seen = 0u;
 	ukiyo_az_reset_candidate();
 	ukiyo_az_reset_status();
+	em_body_04_pl7 = 0x100u;
 	req_clear();
 	g_file_pending   = 0;
 	g_status_due     = 0;

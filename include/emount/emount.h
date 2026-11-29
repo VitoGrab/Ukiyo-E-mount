@@ -638,6 +638,8 @@ extern volatile uint8_t  em_body_offer[8];
 extern volatile uint8_t  em_mode_val[EM_MODE_SLOTS];
 extern volatile uint16_t em_mode_count[EM_MODE_SLOTS];
 extern volatile uint8_t  em_mode_used;
+/* Last received 0x04 payload[7]; 0x100 means not yet observed. */
+extern volatile uint16_t em_body_04_pl7;
 
 /* The last targets the body sent, including the 0x7FFF no-target sentinel.
  * Only the first few moves get a diagnostic page, so this is what makes an

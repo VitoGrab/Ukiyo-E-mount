@@ -94,6 +94,11 @@ int main(int argc, char **argv) {
         const unsigned max_mm = (unsigned)strtoul(argv[8], NULL, 10);
         const unsigned initial_mm = ukiyo_az_focal_mm();
         assert(ukiyo_az_map() == tag && ukiyo_az_current_raw() == lo);
+#ifdef UKIYO_AZ_LENS_ID_PROBE
+        assert(ukiyo_wire_lens_id() == UKIYO_AZ_LENS_ID_PROBE);
+#else
+        assert(ukiyo_wire_lens_id() == 0u);
+#endif
         assert(ukiyo_az_changes() == 0u);
         check_zoom_position(0u);
         const unsigned mid_position = ((mid_mm - initial_mm) * 16384u +
@@ -195,6 +200,7 @@ int main(int argc, char **argv) {
         assert(ukiyo_profile_stage(image, sizeof(image)));
         ukiyo_profile_apply();
         assert(ukiyo_az_map() == UKIYO_AZ_NONE);
+        assert(ukiyo_wire_lens_id() == 0u);
         stable(hi, 1000u);
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
