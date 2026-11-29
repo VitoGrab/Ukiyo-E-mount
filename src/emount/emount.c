@@ -144,9 +144,9 @@ static void ukiyo_mf_override_status06(void)
 #define EM06_CYCLE        0x1D
 #define EM06_CYCLE_BIT    0x40u
 
-/* Capture pl[9..10] remains zero by default. Stage 6C-10 probes the
- * virtual maximum aperture in this field, AZ only, when requested by
- * the body's 0x08 negotiation. Its effect on EXIF is unverified. */
+/* Messages 0x28 and 0x35 pl[9..10] report an aperture offset, not
+ * the current aperture. The zero-offset templates remain unchanged.
+ * Based on upstream 51ce0a5 (a7C II parser analysis). */
 
 
 /* Message 0x05 payload[4] = frame offset 10 is the APERTURE settle countdown.
@@ -798,7 +798,6 @@ static void em_send_id(uint8_t id)
 	}
 	/* Publish a settled selection or a release target before a capture reply. */
 	if (id == 0x05u || id == 0x28u || id == 0x35u) ukiyo_az_apply_pending();
-	if (id == 0x28u || id == 0x35u) ukiyo_az_prepare_capture_aperture(id);
 	frame = p->frame;
 
 	/* The one reply with request-dependent content: message 0x34, the
@@ -1224,13 +1223,10 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 	 * burst of init-class requests that follows a shutter press
 	 * (0x0a 0x0b 0x1b 0x28 0x19 0x19 0x28 0x0b 0x0a), and a body that ever
 	 * drove the channel harder would show up here. */
-	/* MESSAGE 0x08's REQUEST: capture the raw request for diagnostics
-	 * and latch the optional capture aperture field negotiation. */
+	/* MESSAGE 0x08's REQUEST: capture the raw request for diagnostics.
+	 * Payload[1] bit 7 does not control the aperture-offset fields. */
 	if (rx[3] == EM_CLASS_INIT && rx[5] == 0x08u && n >= 8) {
 		uint16_t k;
-		/* Require both payload bytes AND the trailer in the declared frame. */
-		const uint16_t declared = (uint16_t)rx[1] | ((uint16_t)rx[2] << 8);
-		if (declared >= 11u && declared <= n) ukiyo_az_capture_request(rx[7]);
 
 		if (em_m08_n != 0xFFFFu) {
 			em_m08_n++;

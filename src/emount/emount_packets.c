@@ -114,7 +114,7 @@ uint8_t em_msg_19[EM_LEN_19] = {
 
 uint8_t em_msg_1B[EM_LEN_1B];
 
-/* pl[9..10]: zero in stored profile; optional AZ capture probe at TX. */
+/* pl[9..10]: zero aperture offset, independent of 0x08 request. */
 uint8_t em_msg_28[EM_LEN_28];
 
 /* The stock's unadvertised 0x35 template, with this lens's focal length and
@@ -314,9 +314,6 @@ static uint32_t az_candidate_since, az_last_sample;
 static volatile uint8_t az_pending = AZ_INVALID_INDEX;
 static uint8_t az_applied = AZ_INVALID_INDEX;
 static uint32_t az_changes;
-/* Cold-init negotiated permission; retained across short wake. */
-static volatile uint8_t az_capture_allowed;
-static uint32_t az_capture_reports;
 
 static uint8_t az_index(uint16_t raw)
 {
@@ -387,43 +384,6 @@ void ukiyo_az_apply_pending(void)
     az_put_focal(em_msg_35, 10u, focal);
     az_applied = index;
     ++az_changes;
-}
-
-/* ISR: body 0x08 pl[1] bit 7 clear requests the optional capture field.
- * Fail closed until the first valid negotiation; never modify TX here. */
-void ukiyo_az_capture_request(uint8_t flags)
-{
-    az_capture_allowed = (uint8_t)((flags & 0x80u) == 0u);
-}
-
-uint8_t ukiyo_az_capture_allowed(void)
-{
-    return (uint8_t)(az_mode && az_capture_allowed);
-}
-
-uint32_t ukiyo_az_capture_reports(void) { return az_capture_reports; }
-
-/* Main context before 0x28/0x35 transmission, after focal update.
- * Scenario 2: Arsat AZ only, report the physical wide-open f/4.5,
- * outside its virtual f/5..81 range. Other AZ profiles retain scenario 1.
- * Leave both 0x05 and 0x1B, all limits, and the stored BIN untouched. */
-void ukiyo_az_prepare_capture_aperture(uint8_t id)
-{
-    if (!az_mode) return;
-    uint8_t *frame;
-    if (id == 0x28u) frame = em_msg_28;
-    else if (id == 0x35u) frame = em_msg_35;
-    else return;
-    uint16_t aperture = ukiyo_az_capture_allowed() ?
-        profile_u16(em_msg_08 + 6u) : 0u;
-    /* Deliberately narrow experiment; v2 does not store physical AV.
-     * 0x1455 is the camera's 1/3 EV grid value for displayed f/4.5. */
-    if (aperture == 0x14AAu &&
-        strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0)
-        aperture = 0x1455u;
-    frame[15] = EM_LO(aperture);
-    frame[16] = EM_HI(aperture);
-    if (aperture) ++az_capture_reports;
 }
 
 uint8_t ukiyo_az_map(void) { return az_mode; }
@@ -501,8 +461,6 @@ void ukiyo_profile_apply(void)
      * deliberately remain fixed even when their virtual limits match a map. */
     az_mode = profile_u16(image + 4) == 2u ? (uint8_t)profile_u32(image + 12) : UKIYO_AZ_NONE;
     az_changes = 0u;
-    az_capture_allowed = 0u;
-    az_capture_reports = 0u;
     ukiyo_az_reset_candidate();
     az_lo = az_hi = az_pending = az_applied = AZ_INVALID_INDEX;
     if (az_mode) {

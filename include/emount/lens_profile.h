@@ -26,11 +26,6 @@ void ukiyo_profile_apply(void);
 void ukiyo_az_observe(uint16_t first, uint16_t second, uint8_t flags, uint32_t ms);
 void ukiyo_az_release(uint16_t raw);
 void ukiyo_az_reset_candidate(void);
-/* RX negotiation, then main-context preparation of capture replies. */
-void ukiyo_az_capture_request(uint8_t flags);
-uint8_t ukiyo_az_capture_allowed(void);
-uint32_t ukiyo_az_capture_reports(void);
-void ukiyo_az_prepare_capture_aperture(uint8_t id);
 /* Main-context only: copy the accepted focal into all three TX templates. */
 void ukiyo_az_apply_pending(void);
 uint8_t ukiyo_az_map(void);
