@@ -59,6 +59,35 @@ static void check_zoom_position(unsigned expected) {
         assert(memcmp(before, em_msg_06, sizeof(before)) == 0);
     }
 }
+static void check_capture_aperture(void) {
+    uint8_t before28[EM_LEN_28], before35[EM_LEN_35];
+    memcpy(before28, em_msg_28, sizeof(before28));
+    memcpy(before35, em_msg_35, sizeof(before35));
+    const unsigned count = ukiyo_az_capture_reports();
+    assert(!ukiyo_az_capture_allowed());
+    ukiyo_az_prepare_capture_aperture(0x28u);
+    ukiyo_az_prepare_capture_aperture(0x35u);
+    assert(memcmp(before28, em_msg_28, sizeof(before28)) == 0);
+    assert(memcmp(before35, em_msg_35, sizeof(before35)) == 0);
+    ukiyo_az_capture_request(0x61u);
+    assert(ukiyo_az_capture_allowed() == !!ukiyo_az_map());
+    ukiyo_az_prepare_capture_aperture(0x05u);
+    assert(ukiyo_az_capture_reports() == count);
+    ukiyo_az_prepare_capture_aperture(0x28u);
+    ukiyo_az_prepare_capture_aperture(0x35u);
+    if (ukiyo_az_map()) {
+        before28[15] = before35[15] = em_msg_08[6];
+        before28[16] = before35[16] = em_msg_08[7];
+        assert(ukiyo_az_capture_reports() == count + 2u);
+    } else assert(ukiyo_az_capture_reports() == count);
+    assert(memcmp(before28, em_msg_28, sizeof(before28)) == 0);
+    assert(memcmp(before35, em_msg_35, sizeof(before35)) == 0);
+    ukiyo_az_capture_request(0xe1u);
+    ukiyo_az_prepare_capture_aperture(0x28u);
+    ukiyo_az_prepare_capture_aperture(0x35u);
+    assert(!ukiyo_az_capture_allowed());
+    assert(u16(em_msg_28 + 15) == 0u && u16(em_msg_35 + 15) == 0u);
+}
 static void stable(uint16_t raw, uint32_t start) {
     for (unsigned i = 0; i <= 5; ++i)
         ukiyo_az_observe(raw, raw, 0x1Cu, start + i * 40u);
@@ -76,6 +105,7 @@ int main(int argc, char **argv) {
         ukiyo_az_release(0x1CAAu);
         ukiyo_az_apply_pending();
         check_az_focal(80u);
+        check_capture_aperture();
         check_zoom_position(0u);
         puts("LEGACY_AZ_FIXED=PASS");
         return 0;
@@ -115,6 +145,7 @@ int main(int argc, char **argv) {
         check_az_focal(initial_mm); /* ISR does not touch TX templates */
         ukiyo_az_apply_pending();
         check_az_focal(mid_mm);
+        check_capture_aperture();
         check_zoom_position(mid_position);
         assert(ukiyo_az_current_raw() == mid && ukiyo_az_changes() == 1u);
         /* Reset on short wake preserves the last applied focal but clears dwell. */
@@ -156,6 +187,7 @@ int main(int argc, char **argv) {
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
         check_az_focal(58u);
+        check_capture_aperture();
         check_zoom_position(0u);
         puts("AZ_DYNAMIC=PASS");
         return 0;
@@ -183,6 +215,7 @@ int main(int argc, char **argv) {
         ukiyo_az_release(0x1CAAu);
         ukiyo_az_apply_pending();
         check_az_focal(focal / 10u);
+        check_capture_aperture();
         check_zoom_position(0u);
         puts("ARSAT_PROFILE=PASS");
         return 0;
