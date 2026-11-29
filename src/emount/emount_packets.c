@@ -378,7 +378,9 @@ static void az_put_focal(uint8_t *p, unsigned offset, uint16_t value)
 static void az_apply_variable_max(uint16_t mm)
 {
     if (!az_variable_max_probe || mm < 80u || mm > 200u) return;
-    const unsigned steps = ((unsigned)(mm - 80u) * 14u + 60u) / 120u;
+    unsigned steps = ((unsigned)(mm - 80u) * 14u + 60u) / 120u;
+    if (UKIYO_AZ_IRIS_PROBE_VARIANT == 1) steps = 14u - steps;
+    if (UKIYO_AZ_IRIS_PROBE_VARIANT == 3) steps = 14u;
     const uint8_t desc = EM_AV_DESC(selector_raw(steps));
     em_msg_05[50] = desc; /* pl[44] */
     em_msg_05[52] = desc; /* pl[46], unknown second aperture */
@@ -499,9 +501,10 @@ void ukiyo_profile_apply(void)
             /* 0x08 rated endpoint apertures, BCD, and hypothesized AV
              * delta in b12_IrisZmFNoShiftMax. Preserve high nibble and
              * aperture-ring flags. Do not change accepted selector bounds. */
-            em_msg_08[26] = 0x10u; /* wide f/1 */
-            em_msg_08[27] = 0x50u; /* tele f/5 */
-            const uint16_t shift = (uint16_t)(selector_raw(14u) - selector_raw(0u));
+            em_msg_08[26] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u;
+            em_msg_08[27] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u : 0x50u;
+            const uint16_t shift = UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ? 0u :
+                (uint16_t)(selector_raw(14u) - selector_raw(0u));
             em_msg_08[31] = EM_LO(shift);
             em_msg_08[32] = (uint8_t)((em_msg_08[32] & 0xf0u) | (EM_HI(shift) & 0x0fu));
             const uint16_t sum08 = profile_sum(em_msg_08, EM_LEN_08);

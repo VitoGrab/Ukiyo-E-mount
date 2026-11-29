@@ -32,6 +32,14 @@ uint8_t ukiyo_az_map(void);
 uint16_t ukiyo_az_focal_mm(void);
 uint16_t ukiyo_az_current_raw(void);
 uint32_t ukiyo_az_changes(void);
+/* Temporary 6C-14 variants: 0=reference, 1=A reversed endpoints/curve,
+ * 2=B zero shift, 3=C constant live descriptor. */
+#ifndef UKIYO_AZ_IRIS_PROBE_VARIANT
+#define UKIYO_AZ_IRIS_PROBE_VARIANT 0
+#endif
+#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 3
+#error "Invalid AZ iris probe variant"
+#endif
 uint8_t ukiyo_az_variable_max_probe(void);
 uint8_t ukiyo_az_max_descriptor(void);
 uint16_t ukiyo_az_iris_shift_max(void);

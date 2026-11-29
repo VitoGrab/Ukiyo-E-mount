@@ -561,6 +561,7 @@ void status() {
   Serial.print("AZ_CHANGES="); Serial.println(ukiyo_az_changes());
   Serial.print("AZ_ZOOM_POSITION=0x"); Serial.println(ukiyo_az_zoom_position(), HEX);
   Serial.print("AZ_VARIABLE_MAX_PROBE="); Serial.println(ukiyo_az_variable_max_probe());
+  Serial.print("AZ_IRIS_PROBE_VARIANT="); Serial.println(UKIYO_AZ_IRIS_PROBE_VARIANT);
   Serial.print("AZ_MAX_DESCRIPTOR=0x"); Serial.println(ukiyo_az_max_descriptor(), HEX);
   Serial.print("AZ_IRIS_SHIFT_MAX=0x"); Serial.println(ukiyo_az_iris_shift_max(), HEX);
   Serial.print("BAD_FRAMES="); Serial.println(em_bad_frames);

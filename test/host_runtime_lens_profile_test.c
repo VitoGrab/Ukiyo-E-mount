@@ -49,9 +49,14 @@ static void check_az_focal(unsigned mm) {
         /* Independent table of quantized descriptor values, f/1..5. */
         static const unsigned desc[] = {8u, 11u, 13u, 16u, 19u, 21u, 24u, 27u,
                                         29u, 32u, 35u, 37u, 40u, 43u, 45u};
-        expected = desc[((mm - 80u) * 7u + 30u) / 60u];
-        assert(em_msg_08[26] == 0x10u && em_msg_08[27] == 0x50u);
-        assert(ukiyo_az_iris_shift_max() == 0x04aau);
+        unsigned step = ((mm - 80u) * 7u + 30u) / 60u;
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 1) step = 14u - step;
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 3) step = 14u;
+        expected = desc[step];
+        assert(em_msg_08[26] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u));
+        assert(em_msg_08[27] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u : 0x50u));
+        assert(ukiyo_az_iris_shift_max() ==
+               (UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ? 0u : 0x04aau));
         assert((em_msg_08[32] & 0xf0u) == 0u);
         unsigned sum08 = 0;
         for (unsigned i = 1; i < EM_LEN_08 - 3u; ++i) sum08 += em_msg_08[i];
@@ -227,10 +232,11 @@ int main(int argc, char **argv) {
         assert(ukiyo_profile_stage(image, sizeof(image)));
         ukiyo_profile_apply();
         assert(u16(em_msg_08 + 6) == 0x14AAu && u16(em_msg_08 + 8) == 0x1CAAu);
-        assert(em_msg_08[26] == 0x50u && em_msg_08[27] == 0x50u);
+        /* Stored BIN still validates with equal endpoints; runtime probe
+         * intentionally overrides those fields after loading. */
         assert(u16(em_msg_05 + 6) == 0x14AAu && u16(em_msg_1B + 6) == 0x14AAu);
-        assert(em_msg_05[50] == 45u && em_msg_05[52] == 45u &&
-               em_msg_05[57] == 45u && em_msg_05[58] == 109u);
+        check_az_focal(80u);
+        assert(em_msg_05[58] == 109u);
         assert(u16(em_msg_05 + 30) == 800u && u16(em_msg_28 + 10) == 800u &&
                u16(em_msg_35 + 10) == 800u);
         assert(strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0);

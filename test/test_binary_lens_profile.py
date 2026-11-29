@@ -108,6 +108,20 @@ class BinaryProfileTests(unittest.TestCase):
             ):
                 path = CONFIG.parent / (key + '.bin')
                 subprocess.run([str(exe), '--az', str(path), *map(str, (tag, low, high, mid, mid_mm, max_mm))], cwd=ROOT, check=True)
+            # Each independent 6C-14 firmware variant gets the same AZ sweep.
+            for variant in (1, 2, 3):
+                variant_exe = tmp / f'test-iris-{variant}'
+                subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra',
+                                '-Iinclude', '-Iinclude/emount',
+                                f'-DUKIYO_AZ_IRIS_PROBE_VARIANT={variant}',
+                                'src/emount/emount_packets.c',
+                                'test/host_runtime_lens_profile_test.c',
+                                '-o', str(variant_exe)], cwd=ROOT, check=True)
+                subprocess.run([str(variant_exe), '--aperture-probe', str(probe)], cwd=ROOT, check=True)
+                subprocess.run([str(variant_exe), '--az', str(probe),
+                                *map(str, (1, 0x14AA, 0x1CAA, 0x1855, 135, 200))],
+                               cwd=ROOT, check=True)
+                subprocess.run([str(variant_exe), '--legacy-az', str(legacy)], cwd=ROOT, check=True)
             arsat = catalog['arsat-m-80-200-4-5']
             for mm in (80, 135, 200):
                 zoom = build_profile(dict(arsat, focal_length_default_mm=mm))
