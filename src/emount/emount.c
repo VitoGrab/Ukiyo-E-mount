@@ -353,7 +353,6 @@ volatile uint8_t  em_body_offer[8];
 volatile uint8_t  em_mode_val[EM_MODE_SLOTS];
 volatile uint16_t em_mode_count[EM_MODE_SLOTS];
 volatile uint8_t  em_mode_used;
-volatile uint16_t em_body_04_pl7 = 0x100u;
 volatile uint16_t em_tgt_ring[EM_TGT_RING];
 volatile uint16_t em_tgt_ring_n;
 volatile uint16_t em_t04_target;
@@ -798,8 +797,7 @@ static void em_send_id(uint8_t id)
 		return;
 	}
 	/* Publish a settled selection or a release target before a capture reply. */
-	if (id == 0x05u || id == 0x1Bu || id == 0x28u || id == 0x35u) ukiyo_az_apply_pending();
-	if (id == 0x28u || id == 0x35u) ukiyo_az_snap_live();
+	if (id == 0x05u || id == 0x28u || id == 0x35u) ukiyo_az_apply_pending();
 	frame = p->frame;
 
 	/* The one reply with request-dependent content: message 0x34, the
@@ -1290,7 +1288,6 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 	 * 11 payload bytes need 6 header + 11 + 3 trailer = 20. */
 	if (rx[3] != EM_CLASS_INIT && rx[5] == 0x04u && n >= 20) {
 		uint8_t k;
-		em_body_04_pl7 = rx[13];
 
 		for (k = 0; k < em_mode_used; k++) {
 			if (em_mode_val[k] == rx[16]) {
@@ -1341,13 +1338,9 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 	 * 6 header + 12 payload bytes needs 6 + 12 + 3 = 21. */
 	if (rx[3] != EM_CLASS_INIT && rx[5] == 0x03u && n >= 21 && rx[17] == 0) {
 		static uint8_t skip;
-		if (ukiyo_az_map()) {
-			ukiyo_az_observe_cycle(rx[16], rx[17]);
-		} else {
 
-			if (rx[16] >= 2u || (skip ^= 1u) == 0u) {
-				em_msg_06[EM06_CYCLE] ^= EM06_CYCLE_BIT;
-			}
+		if (rx[16] >= 2u || (skip ^= 1u) == 0u) {
+			em_msg_06[EM06_CYCLE] ^= EM06_CYCLE_BIT;
 		}
 	}
 
@@ -2419,7 +2412,6 @@ void em_init(void)
 {
 	em_t_init_done = 0;
 	aperture_seen = 0u;
-	em_body_04_pl7 = 0x100u;
 	uint32_t ukiyo_boot_start_ms = millis();
 	/* Apply the selected lens profile before enabling the bus. */
 	ukiyo_profile_apply();
@@ -2575,7 +2567,6 @@ void em_pump_status(void)
 	em_msg_05[4] = g_reply_seq;
 	em_msg_06[4] = g_reply_seq;
 	status05_row_index();
-	ukiyo_az_apply_motion_status();
 
 	delay_us(EM_LEAD_US);
 	if (em_status05_len == EM05_LEN_LONG) {
@@ -2744,8 +2735,6 @@ static void em_session_reset(void)
 	__disable_irq();
 	aperture_seen = 0u;
 	ukiyo_az_reset_candidate();
-	ukiyo_az_reset_status();
-	em_body_04_pl7 = 0x100u;
 	req_clear();
 	g_file_pending   = 0;
 	g_status_due     = 0;

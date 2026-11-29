@@ -40,6 +40,7 @@ static void check(unsigned focal, unsigned id, unsigned maximum,
 static void check_az_focal(unsigned mm) {
     const unsigned focal = mm * 10u;
     assert(ukiyo_az_focal_mm() == mm);
+    assert(u16(em_msg_05 + 30) == focal && u16(em_msg_05 + 32) == focal);
     assert(u16(em_msg_28 + 10) == focal && u16(em_msg_28 + 12) == focal);
     assert(u16(em_msg_35 + 10) == focal && u16(em_msg_35 + 12) == focal);
 }
@@ -51,11 +52,8 @@ static void check_zoom_position(unsigned expected) {
     if (ukiyo_az_map()) {
         assert(u16(em_msg_06 + 10) == expected + 0x1000u);
         assert(u16(em_msg_06 + 17) == expected);
-        assert((em_msg_06[12] & 0x10u) != 0u);
-        assert((em_msg_06[12] & ~0x10u) == (before[12] & ~0x10u));
-        assert((em_msg_06[29] & ~0x40u) == (before[29] & ~0x40u));
         for (unsigned i = 0; i < sizeof(before); ++i)
-            if (i != 10u && i != 11u && i != 12u && i != 17u && i != 18u && i != 29u)
+            if (i != 10u && i != 11u && i != 17u && i != 18u)
                 assert(before[i] == em_msg_06[i]);
     } else {
         assert(memcmp(before, em_msg_06, sizeof(before)) == 0);
@@ -94,11 +92,6 @@ int main(int argc, char **argv) {
         const unsigned max_mm = (unsigned)strtoul(argv[8], NULL, 10);
         const unsigned initial_mm = ukiyo_az_focal_mm();
         assert(ukiyo_az_map() == tag && ukiyo_az_current_raw() == lo);
-#ifdef UKIYO_AZ_LENS_ID_PROBE
-        assert(ukiyo_wire_lens_id() == UKIYO_AZ_LENS_ID_PROBE);
-#else
-        assert(ukiyo_wire_lens_id() == 0u);
-#endif
         assert(ukiyo_az_changes() == 0u);
         check_zoom_position(0u);
         const unsigned mid_position = ((mid_mm - initial_mm) * 16384u +
@@ -122,45 +115,7 @@ int main(int argc, char **argv) {
         check_az_focal(initial_mm); /* ISR does not touch TX templates */
         ukiyo_az_apply_pending();
         check_az_focal(mid_mm);
-        /* Pulse lasts exactly 16 periodic status updates. With timing on,
-         * the first two retain the old live focal and position; the third
-         * advances position before focal. Capture metadata is already exact. */
-        const uint8_t flags_other = em_msg_05[28] & (uint8_t)~0x40u;
-        for (unsigned i = 0; i < 16u; ++i) {
-            ukiyo_az_apply_motion_status();
-            assert(em_msg_05[28] == (flags_other | 0x40u));
-            if (ukiyo_az_timing_probe() && i < 2u) {
-                assert(ukiyo_az_live_focal_raw() == initial_mm * 10u);
-                assert(ukiyo_az_zoom_position() == 0u);
-            }
-            if (ukiyo_az_timing_probe() && i == 2u) {
-                assert(ukiyo_az_live_focal_raw() == initial_mm * 10u);
-                assert(ukiyo_az_zoom_position() > 0u);
-            }
-        }
-        assert(ukiyo_az_live_focal_raw() == mid_mm * 10u);
         check_zoom_position(mid_position);
-        ukiyo_az_apply_motion_status();
-        assert(em_msg_05[28] == flags_other);
-        /* Phase follows 0x03 cycle boundaries, not arbitrary status calls. */
-        ukiyo_az_reset_status();
-        ukiyo_az_apply_zoom_position();
-        assert((em_msg_06[29] & 0x40u) == 0u);
-        ukiyo_az_observe_cycle(3u, 1u);
-        ukiyo_az_apply_zoom_position();
-        assert((em_msg_06[29] & 0x40u) == 0u);
-        ukiyo_az_observe_cycle(3u, 0u);
-        ukiyo_az_apply_zoom_position();
-        assert((em_msg_06[29] & 0x40u) != 0u);
-        ukiyo_az_observe_cycle(3u, 0u);
-        ukiyo_az_apply_zoom_position();
-        assert((em_msg_06[29] & 0x40u) == 0u);
-        ukiyo_az_observe_cycle(1u, 0u);
-        ukiyo_az_apply_zoom_position();
-        assert((em_msg_06[29] & 0x40u) == 0u);
-        ukiyo_az_observe_cycle(1u, 0u);
-        ukiyo_az_apply_zoom_position();
-        assert((em_msg_06[29] & 0x40u) != 0u);
         assert(ukiyo_az_current_raw() == mid && ukiyo_az_changes() == 1u);
         /* Reset on short wake preserves the last applied focal but clears dwell. */
         ukiyo_az_observe(hi, hi, 0x1Cu, 1800u);
@@ -172,7 +127,6 @@ int main(int argc, char **argv) {
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
         check_az_focal(max_mm);
-        assert(ukiyo_az_live_focal_raw() == max_mm * 10u);
         check_zoom_position(0x4000u);
         assert(ukiyo_az_current_raw() == hi && ukiyo_az_changes() == 2u);
         ukiyo_az_release((uint16_t)(hi + 1u));
@@ -183,8 +137,6 @@ int main(int argc, char **argv) {
         stable(lo, 0xffffff80u);
         ukiyo_az_apply_pending();
         check_az_focal(initial_mm);
-        for (unsigned i = 0; i < 16u; ++i) ukiyo_az_apply_motion_status();
-        assert(ukiyo_az_live_focal_raw() == initial_mm * 10u);
         assert(ukiyo_az_changes() == 3u);
         stable(lo, 400u);
         ukiyo_az_apply_pending();
@@ -200,15 +152,10 @@ int main(int argc, char **argv) {
         assert(ukiyo_profile_stage(image, sizeof(image)));
         ukiyo_profile_apply();
         assert(ukiyo_az_map() == UKIYO_AZ_NONE);
-        assert(ukiyo_wire_lens_id() == 0u);
         stable(hi, 1000u);
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
         check_az_focal(58u);
-        const uint8_t prime_flags = em_msg_05[28];
-        ukiyo_az_observe_cycle(2u, 0u);
-        ukiyo_az_apply_motion_status();
-        assert(em_msg_05[28] == prime_flags);
         check_zoom_position(0u);
         puts("AZ_DYNAMIC=PASS");
         return 0;

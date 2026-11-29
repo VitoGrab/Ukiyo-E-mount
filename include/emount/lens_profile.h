@@ -26,12 +26,8 @@ void ukiyo_profile_apply(void);
 void ukiyo_az_observe(uint16_t first, uint16_t second, uint8_t flags, uint32_t ms);
 void ukiyo_az_release(uint16_t raw);
 void ukiyo_az_reset_candidate(void);
-/* Main-context: publish accepted capture focal; live status may ramp. */
+/* Main-context only: copy the accepted focal into all three TX templates. */
 void ukiyo_az_apply_pending(void);
-void ukiyo_az_snap_live(void);
-uint8_t ukiyo_az_timing_probe(void);
-uint16_t ukiyo_wire_lens_id(void);
-uint16_t ukiyo_az_live_focal_raw(void);
 uint8_t ukiyo_az_map(void);
 uint16_t ukiyo_az_focal_mm(void);
 uint16_t ukiyo_az_current_raw(void);
@@ -39,10 +35,6 @@ uint32_t ukiyo_az_changes(void);
 /* Experimental AZ-only 0x06 fields; main context, after MF override. */
 uint16_t ukiyo_az_zoom_position(void);
 void ukiyo_az_apply_zoom_position(void);
-/* RX cycle observer, reset with RX quiescent, periodic TX motion flag. */
-void ukiyo_az_observe_cycle(uint8_t length, uint8_t frame);
-void ukiyo_az_reset_status(void);
-void ukiyo_az_apply_motion_status(void);
 #ifdef __cplusplus
 }
 #endif

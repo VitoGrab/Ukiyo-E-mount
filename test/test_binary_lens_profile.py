@@ -108,18 +108,6 @@ class BinaryProfileTests(unittest.TestCase):
             ):
                 path = CONFIG.parent / (key + '.bin')
                 subprocess.run([str(exe), '--az', str(path), *map(str, (tag, low, high, mid, mid_mm, max_mm))], cwd=ROOT, check=True)
-            # Identity experiments use identical status behavior, without timing.
-            for tag in (0, 0x802A, 0x8FFE):
-                variant = tmp / f'id-{tag}.test'
-                subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra',
-                                '-Iinclude', '-Iinclude/emount',
-                                '-DUKIYO_AZ_TIMING_PROBE=0', f'-DUKIYO_AZ_LENS_ID_PROBE={tag}',
-                                'src/emount/emount_packets.c',
-                                'test/host_runtime_lens_profile_test.c',
-                                '-o', str(variant)], cwd=ROOT, check=True)
-                subprocess.run([str(variant), '--az', str(probe), '1',
-                                str(0x14AA), str(0x1CAA), str(0x1855), '135', '200'],
-                               cwd=ROOT, check=True)
             arsat = catalog['arsat-m-80-200-4-5']
             for mm in (80, 135, 200):
                 zoom = build_profile(dict(arsat, focal_length_default_mm=mm))
