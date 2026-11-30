@@ -97,4 +97,36 @@ The maintainer chose to merge the functional Stage 5 prototype as v0.5.0, withou
 
 The persistent hardware power LED indicates that the adapter continued to receive sufficient supply for LED illumination while the camera switch was OFF. Normal wake after the overnight interval is a functional PASS; continuous MCU state and exact protocol wake path were not instrumentally verified. The LED observations are endpoint and initial observations, not a continuous recording. This confirms a substantial whole-system indicated battery loss under this setup, not the adapter's isolated current or a measured IDLE0 energy saving. The exact installed firmware commit, build environment, lens profile, battery condition/capacity, actual current, rail voltage and WFI residency were not recorded. The 59% reading after further active operation is not used for the primary rate. Battery gauge readings may be nonlinear and load-dependent.
 
-A native-lens comparison is planned for the following day. Use the same battery, similar initial charge, ambient conditions, one-minute sleep timeout, equivalent switch-to-OFF procedure and elapsed time, and record the indication immediately after switch-on and again after a consistent active interval. If feasible, a separate body-only control can distinguish baseline OFF-state consumption from native-lens retention. Do not connect USB to the directly body-powered XIAO. No additional power-management changes are authorized by this observation alone.
+A native-lens comparison was planned for the following day and subsequently performed (see below). Use the same battery, similar initial charge, ambient conditions, one-minute sleep timeout, equivalent switch-to-OFF procedure and elapsed time, and record the indication immediately after switch-on and again after a consistent active interval. If feasible, a separate body-only control can distinguish baseline OFF-state consumption from native-lens retention. Do not connect USB to the directly body-powered XIAO. No additional power-management changes are authorized by this observation alone.
+
+## Native-lens overnight reference — 2026-11-29 to 2026-11-30
+
+| Parameter | Observation |
+| --- | --- |
+| Camera | Sony a6000 |
+| Lens | Sony E PZ 18–105 mm F4 G OSS (SELP18105G) |
+| Adapter | No Ukiyo attached |
+| Start (Europe/Warsaw) | 2026-11-29 22:07, battery indication 90% |
+| End (Europe/Warsaw) | 2026-11-30 08:52, battery indication 88% |
+| Elapsed time | 10 h 45 min |
+| Indicated battery loss | 2 percentage points; mean 0.186 percentage points/hour |
+
+The reference was intended to follow the preceding Ukiyo test procedure (one-minute auto power save and switch to OFF approximately five minutes after starting). The maintainer reported the start/end indications and times; actual switch transition time, sleep behavior, battery identity, ambient conditions and post-wake active interval were not independently confirmed for this reference. No continuous current or rail-voltage measurement was made.
+
+### Comparison with Ukiyo direct-power retention
+
+| Metric | Ukiyo (2026-11-29) | Native SELP18105G (2026-11-29/30) |
+| --- | ---: | ---: |
+| Elapsed time | 8 h 59 min | 10 h 45 min |
+| Initial battery indication | 90% | 90% |
+| Final battery indication | 60% | 88% |
+| Indicated battery loss (percentage points) | 30 | 2 |
+| Mean indicated loss (percentage points/hour) | 3.340 | 0.186 |
+| Relative indicated loss rate | 17.95× | 1× |
+| Illustrative equivalent average battery current at 1020 mAh nominal capacity | 34.1 mA | 1.9 mA |
+
+The mean indicated loss rate with Ukiyo is approximately 18 times that of the native-lens reference, an excess of approximately 3.15 percentage points/hour. At an assumed nominal battery capacity of 1020 mAh, that difference corresponds to approximately 32.2 mA equivalent average battery-side current. These estimates use the full observation intervals, including the initial active/sleep period, and assume linear battery indication and nominal usable capacity. They are not direct measurements of OFF-state current, XIAO current, LOGIC_VCC current, or energy consumption. The small native-lens indication change is particularly sensitive to gauge resolution and load-dependent readings.
+
+The functional direct-power and IDLE0 sleep/wake PASS results remain valid, but the substantial excess indicated battery drain identifies power retention and suspended-state consumption as unresolved engineering priorities. The observation does not establish whether the dominant cause is MCU consumption, board peripherals or the hardware power LED, persistent camera-side rail retention, or another camera/adapter interaction. The native reference does not demonstrate that the camera removed LOGIC_VCC. Further qualification should distinguish these mechanisms using direct current and voltage measurements over the active, sleep and switch-OFF states, followed by a repeatable overnight comparison. A body-only reference and separate characterization of XIAO at the observed logic-rail voltage would help isolate the sources. Preserve electrical isolation from USB during body-powered operation and existing short-wake functionality.
+
+No firmware changes or final electrical acceptance are implied by these measurements.
