@@ -2,7 +2,7 @@
 
 Status: 6A Arsat identification/capture metadata PASS on a6000; 6B custom focal length verified at 189 mm on a6000 on `feature/manual-zoom` (v0.5.1); remaining regression checks pending. Baseline: v0.5.0, commit `4ea6d53286bc0990f38eb57011043ad0ad3f1e12`. Target milestone: v0.6.0 after acceptance, not a version bump at entry. Tracking: [#5](https://github.com/VitoGrab/Ukiyo-E-mount/issues/5). Sensor-based ring measurement is separate future research ([#6](https://github.com/VitoGrab/Ukiyo-E-mount/issues/6)). Cross-body compatibility follows Stage 6.
 
-**Research status (2026-12-01):** the 6C experimental aperture-range and independent capture-aperture series is concluded after variant 17 (6C-28). The working AZ selector and focal/position metadata are demonstrated on the a6000, but independent physical aperture metadata and the focal overlay remain unresolved. See [consolidated findings and disposition](#6c-consolidated-findings-and-disposition--2026-12-01). Experimental history remains available for reproducibility. The agreed opt-in AZ/DZ choice and generalized synthetic descriptor are implemented on the branch; final 6D regression is pending. This is not a release acceptance.
+**Research status (2026-12-01):** the 6C experimental aperture-range and independent capture-aperture series is concluded after variant 17 (6C-28). The working AZ selector and focal/position metadata are demonstrated on the a6000, but independent physical aperture metadata and the focal overlay remain unresolved. See [consolidated findings and disposition](#6c-consolidated-findings-and-disposition--2026-12-01). Experimental history remains available for reproducibility. The agreed opt-in AZ/DZ choice and generalized synthetic descriptor are implemented on the branch; the six AZ endpoint captures passed; remaining 6D regression/build evidence and the subsequent 18 mm map revision are pending. This is not a release acceptance.
 
 ## Reference hardware and scope
 
@@ -624,6 +624,25 @@ The closure commit was documentation-only. The subsequent release candidate rest
 ### 6C release candidate disposition
 
 DZ and AZ are intentional alternatives. DZ preserves independent body aperture metadata; AZ sacrifices physical aperture reporting to select focal length. No focal-lock mode or speculative overrides remain. New v2 AZ BINs declare rated minimum one millimetre below the real map minimum, wide rated aperture as the smaller f-number of optical maximum and first selector position, and tele rated aperture as the first selector position (existing BCD rounding/cap). Actual AV bounds and current focal fields are unchanged. Older v2 profiles remain accepted with their original declarations; reprogram the new BIN for the revised declaration. Prime/DZ images remain unchanged. Both Debug and Production use the same cleaned runtime behavior. Hardware acceptance must cover Arsat, Sigma edge profile and Takumar telephoto map including 600 mm, plus regression of DZ/prime and wake. No version bump, merge or release until acceptance.
+
+### 6D final AZ endpoint evidence — 2026-12-01
+
+The supplied ExifTool excerpts for six JPEGs from the cleaned v0.5.2 candidate (`3d76f93f58ea363a27a73ff79db9e25d2dc3f2f0`) demonstrate all packaged AZ profile endpoints on Sony a6000.
+
+| File | Profile | FNumber (virtual) | Both focal tags (mm) | Sony rated range (mm) | LensSpec | Zoom position |
+|---|---|---:|---:|---|---|---:|
+| DSC04933.JPG | Arsat AZ | 5 | 80 | 79–200 | E 79-200mm F4.5-5 | 0% |
+| DSC04934.JPG | Arsat AZ | 81 | 200 | 79–200 | E 79-200mm F4.5-5 | 100% |
+| DSC04935.JPG | Sigma TEST AZ | 1.1 | 21 | 20–35 | E 20-35mm F1.1 | 0% |
+| DSC04936.JPG | Sigma TEST AZ | 2 | 35 | 20–35 | E 20-35mm F1.1 | 100% |
+| DSC04937.JPG | Takumar TEST AZ | 90 | 600 | 134–600 | E 134-600mm F5 | 100% |
+| DSC04938.JPG | Takumar TEST AZ | 5 | 135 | 134–600 | E 134-600mm F5 | 0% |
+
+All six preserve the expected model name, Manual Focus, and no AF points used. The Takumar 600 mm capture also records 900 mm equivalent. MaxApertureValue and SonyMaxApertureValue both equal the selector minimum for each profile. The revised synthetic rated endpoints and independent actual focal range work as intended. The test records do not imply physical ownership or optical testing. Original JPEGs were not independently inspected. These excerpts establish endpoint capture acceptance, not full intermediate, wake, DZ/prime, Production-build or host-suite regression for the final candidate.
+
+### Standard map revision
+
+The first standard map slot is now 18 mm at f/1, rather than 20 mm. See the [map rationale and labelled JSON format](FOCAL_LENGTH_MAPS.md). No other slot moves. No existing catalog AZ range includes index zero, so all packaged BINs are retained byte-for-byte; the Sigma synthetic rated minimum of 20 mm is still one millimetre below its actual map minimum of 21 mm. A synthetic 18–28 mm fixture covers the new edge in generator and runtime loader tests. Hardware evidence for the new slot and execution of updated tests are pending. No version bump, merge or release in this change.
 
 ### Parallel body-powered standby observation
 

@@ -122,6 +122,18 @@ class BinaryProfileTests(unittest.TestCase):
             ):
                 path = CONFIG.parent / (key + '.bin')
                 subprocess.run([str(exe), '--az', str(path), *map(str, (tag, low, high, mid, mid_mm, max_mm))], cwd=ROOT, check=True)
+            # New first standard-map position, exercised without adding a catalog BIN.
+            sirius = dict(catalog['sigma-21-35-3-5-4-2-aperture-test'],
+                          profile_id='sirius-18-28-test-fixture',
+                          lens_model='SIRIUS 18-28mm f4-4.5 [AZ TEST]',
+                          focal_length_min_mm=18, focal_length_max_mm=28,
+                          focal_length_default_mm=18, aperture_max_f=4.0,
+                          aperture_max_tele_f=4.5, aperture_min_f=22.0,
+                          aperture_now_f=4.0)
+            path = tmp / 'sirius-wide-edge.bin'
+            path.write_bytes(build_profile(sirius))
+            subprocess.run([str(exe), '--az', str(path),
+                            *map(str, (1, 0x1000, 0x1155, 0x10AA, 24, 28))], cwd=ROOT, check=True)
             arsat = catalog['arsat-m-80-200-4-5']
             for mm in (80, 135, 200):
                 zoom = build_profile(dict(arsat, focal_length_default_mm=mm))

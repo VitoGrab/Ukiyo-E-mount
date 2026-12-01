@@ -1,12 +1,12 @@
 # Aperture zoom focal-length maps
 
-Status: approved mapping, 2026-11-28. The two maps are stable user-facing conventions, not per-lens interpolation. The canonical machine-readable source is [focal_length_maps.json](../profiles/focal_length_maps.json); profile preparation generates and verifies [focal_length_maps.h](../include/emount/focal_length_maps.h). Aperture values are virtual controls, not physical iris measurements.
+Status: approved mapping, revised 2026-12-01. The two maps are stable user-facing conventions, not per-lens interpolation. The canonical machine-readable source is [focal_length_maps.json](../profiles/focal_length_maps.json); profile preparation generates and verifies [focal_length_maps.h](../include/emount/focal_length_maps.h). Aperture values are virtual controls, not physical iris measurements.
 
 Both maps have 40 positions on the confirmed visible f/1–90, 1/3 EV grid. RAW is authoritative; the camera may round nominal f-number labels differently. Index is zero-based: `RAW = 0x1000 + floor(index * 256 / 3)`. Never reinterpret ramp values as settled positions. The extended-range test found that some out-of-display values are accepted on the wire, but these are deliberately excluded from the user-facing maps.
 
 | Index | Selector (nominal f-number) | RAW | Standard (mm) | Telephoto (mm) |
 |---:|---:|---:|---:|---:|
-| 0 | f/1 | `0x1000` | 20 | 35 |
+| 0 | f/1 | `0x1000` | 18 | 35 |
 | 1 | f/1.1 | `0x1055` | 21 | 40 |
 | 2 | f/1.2 | `0x10AA` | 24 | 50 |
 | 3 | f/1.4 | `0x1100` | 25 | 60 |
@@ -47,6 +47,8 @@ Both maps have 40 positions on the confirmed visible f/1–90, 1/3 EV grid. RAW 
 | 38 | f/81 | `0x1CAA` | 200 | 575 |
 | 39 | f/90 | `0x1D00` | 210 | 600 |
 
+The JSON maps explicitly pair nominal f-number labels with integer millimetres. Profile preparation validates every label and extracts the values in canonical RAW-grid order, independent of JSON object key order. Firmware retains compact uint16_t arrays. The first standard position was revised from 20 to 18 mm to accommodate the documented [Sirius MC Auto Zoom 18–28 mm f/4–4.5](https://m42lens.com/m42-lens-database/1527-sirius-mc-auto-zoom-18-28mm-f-4-4-5-22) M42 database entry. This is a practical lower bound, not proof that no shorter M42 zoom exists. The other 39 standard positions and all 40 telephoto positions are unchanged. The Sigma 21–35 mm test record remains useful even though its [listed mounts](https://allphotolenses.com/lenses/item/c_2083.html) do not include M42. No new physical-lens catalog entry is added for Sirius; a synthetic host-test fixture covers the new endpoint.
+
 ## Profile selection and bounds
 
 - `fixed`: prime, no map.
@@ -61,6 +63,6 @@ Both maps have 40 positions on the confirmed visible f/1–90, 1/3 EV grid. RAW 
 | Sigma [TEST] [AZ] | standard | 21–35 | 0x1055–0x1200 | 6 |
 | Takumar [TEST] [AZ] | telephoto | 135–600 | 0x14AA–0x1D00 | 26 |
 
-Sigma and Takumar are test records, not claims of ownership or hardware validation. Sigma uses the 21–35 f/3.5–4.2 variant with f/22 as the wide-end physical minimum reference (the manufacturer lists f/22–27 across the range); the physical variable-aperture behavior is not implemented. Takumar uses the documented 135–600 f/6.7–45 specification. The AZ templates use synthetic aperture declarations and do not claim variable-aperture optical emulation. Normal DZ still rejects variable-aperture optics. Zoom focal validation extends to 600 mm; prime validation stays at 500 mm.
+Sigma and Takumar are test records, not claims of physical lens ownership or optical testing. Endpoint emulation on a6000 has now passed for both, including 600 mm capture; see [Stage 6 endpoint evidence](STAGE6_MANUAL_ZOOM.md#6d-final-az-endpoint-evidence--2026-12-01). Sigma uses the 21–35 f/3.5–4.2 variant with f/22 as the wide-end physical minimum reference (the manufacturer lists f/22–27 across the range); the physical variable-aperture behavior is not implemented. Takumar uses the documented 135–600 f/6.7–45 specification. The AZ templates use synthetic aperture declarations and do not claim variable-aperture optical emulation. Normal DZ still rejects variable-aperture optics. Zoom focal validation extends to 600 mm; prime validation stays at 500 mm.
 
 Sources: [Sigma lens catalogue](https://www.cameramanuals.org/booklets/sigma_lens_booklet.pdf), [Takumar lens specifications](https://m42lens.com/m42-lens-database/126-asahi-optical-co-s-m-c-takumar-zoom-135-600mm-f-6-7-45).

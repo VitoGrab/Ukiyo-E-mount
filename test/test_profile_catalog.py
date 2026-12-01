@@ -9,7 +9,8 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from prepare_lens_profiles import (CONFIG, ProfileError, load_catalog, select_profile,
-                                   load_focal_maps, render_focal_map_header, FOCAL_MAP_HEADER)
+                                   load_focal_maps, render_focal_map_header, FOCAL_MAP_HEADER,
+                                   FOCAL_MAPS, SELECTOR_LABELS, selector_bounds)
 from generate_lens_profile import build_profile
 
 class CatalogTests(unittest.TestCase):
@@ -56,6 +57,8 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(FOCAL_MAP_HEADER.read_text(), render_focal_map_header(maps))
         self.assertEqual(len(maps['standard']), 40)
         self.assertEqual(len(maps['telephoto']), 40)
+        self.assertEqual(maps['standard'][:5], [18, 21, 24, 25, 28])
+        self.assertEqual(maps['telephoto'][0], 35)
         catalog = load_catalog()
         self.assertEqual(sum(p['lens_type'] == 'prime' for p in catalog.values()), 16)
         defaults = [p for p in catalog.values() if p['focal_length_source'] == 'default_zoom']
@@ -72,6 +75,41 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(struct.unpack_from('<HH', image, 164 + 6), limits)
                 self.assertEqual(image[164 + 22:164 + 28], bytes.fromhex(bcd))
                 self.assertEqual(struct.unpack_from('<HH', image, 16 + 30), (focal, focal))
+
+    def test_labelled_map_validation(self):
+        source = json.loads(FOCAL_MAPS.read_text())
+        self.assertEqual(tuple(source['standard']), SELECTOR_LABELS)
+        self.assertEqual(tuple(source['telephoto']), SELECTOR_LABELS)
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / 'maps.json'
+            # Object key ordering is not part of the selector semantics.
+            reordered = {k: dict(reversed(list(v.items()))) for k, v in source.items()}
+            path.write_text(json.dumps(reordered), encoding='utf-8')
+            self.assertEqual(load_focal_maps(path), load_focal_maps())
+            for entries in (
+                dict(source['standard'], **{'f/0.9': 17}),
+                {k: v for k, v in source['standard'].items() if k != 'f/1'},
+                dict(source['standard'], **{'f/1': 20}),
+                dict(source['standard'], **{'f/1.1': 18}),
+                list(source['standard'].values()),
+            ):
+                path.write_text(json.dumps(dict(source, standard=entries)), encoding='utf-8')
+                with self.assertRaises(ProfileError):
+                    load_focal_maps(path)
+
+    def test_18mm_wide_edge(self):
+        import struct
+        sigma = load_catalog()['sigma-21-35-3-5-4-2-aperture-test']
+        fixture = dict(sigma, profile_id='sirius-18-28-test-fixture',
+                       lens_model='SIRIUS 18-28mm f4-4.5 [AZ TEST]',
+                       focal_length_min_mm=18, focal_length_max_mm=28,
+                       focal_length_default_mm=18, aperture_max_f=4.0,
+                       aperture_max_tele_f=4.5, aperture_min_f=22.0,
+                       aperture_now_f=4.0)
+        self.assertEqual(selector_bounds(fixture), (0x1000, 0x1155, 0x1000))
+        image = build_profile(fixture)
+        self.assertEqual(image[186:192], bytes.fromhex('00 17 00 28 10 10'))
+        self.assertEqual(struct.unpack_from('<HH', image, 46), (180, 180))
 
     def test_duplicate_and_unsafe_id(self):
         p = next(iter(load_catalog().values()))

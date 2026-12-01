@@ -28,17 +28,30 @@ def read_json(path: pathlib.Path):
         raise ProfileError(f'Cannot read profile {path}: {exc}') from exc
 
 
-def load_focal_maps() -> dict:
-    maps = read_json(FOCAL_MAPS)
-    if not isinstance(maps, dict) or set(maps) != {'standard', 'telephoto'}:
+# Nominal body labels in exact RAW-grid order, not lexicographic order.
+SELECTOR_LABELS = (
+    'f/1', 'f/1.1', 'f/1.2', 'f/1.4', 'f/1.6', 'f/1.8', 'f/2', 'f/2.2', 'f/2.5', 'f/2.8',
+    'f/3.2', 'f/3.5', 'f/4', 'f/4.5', 'f/5', 'f/5.6', 'f/6.3', 'f/7.1', 'f/8', 'f/9',
+    'f/10', 'f/11', 'f/13', 'f/14', 'f/16', 'f/18', 'f/20', 'f/22', 'f/25', 'f/29',
+    'f/32', 'f/36', 'f/40', 'f/45', 'f/51', 'f/57', 'f/64', 'f/72', 'f/81', 'f/90',
+)
+
+
+def load_focal_maps(path: pathlib.Path = FOCAL_MAPS) -> dict:
+    source = read_json(path)
+    if not isinstance(source, dict) or set(source) != {'standard', 'telephoto'}:
         raise ProfileError('Expected standard and telephoto focal maps')
-    for key, endpoints in (('standard', (20, 210)), ('telephoto', (35, 600))):
-        values = maps[key]
-        if (not isinstance(values, list) or len(values) != 40 or
-                any(type(v) is not int for v in values) or
+    maps = {}
+    for key, endpoints in (('standard', (18, 210)), ('telephoto', (35, 600))):
+        entries = source[key]
+        if not isinstance(entries, dict) or set(entries) != set(SELECTOR_LABELS):
+            raise ProfileError(f'Invalid selector labels: {key}')
+        values = [entries[label] for label in SELECTOR_LABELS]
+        if (any(type(v) is not int for v in values) or
                 any(a >= b for a, b in zip(values, values[1:])) or
                 (values[0], values[-1]) != endpoints):
             raise ProfileError(f'Invalid focal map: {key}')
+        maps[key] = values
     return maps
 
 
