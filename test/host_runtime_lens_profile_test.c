@@ -58,13 +58,14 @@ static void check_az_focal(unsigned mm) {
         if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 3) step = 14u;
         expected = desc[step];
         /* f/8 = 0x1600 on the AV grid, descriptor 0x38. */
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 12 && mm > 80u) expected = 0x38u;
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 12 && mm > 80u) expected = 0x38u;
         assert(em_msg_08[26] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u));
         assert(em_msg_08[27] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u :
                (UKIYO_AZ_IRIS_PROBE_VARIANT >= 10 ? 0x28u : 0x50u)));
         assert(ukiyo_az_iris_shift_max() ==
-               ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
-                 UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u : 0x04aau));
+               (UKIYO_AZ_IRIS_PROBE_VARIANT == 13 ? 0x0300u :
+                ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
+                  UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u : 0x04aau)));
         assert(ukiyo_az_wire_av_max() == (UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 ? 0x1000u : 0x14AAu));
         assert(em_msg_08[22] == 0x00u);
         assert(em_msg_08[23] == ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 6 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9) ? 0x75u : 0x80u));

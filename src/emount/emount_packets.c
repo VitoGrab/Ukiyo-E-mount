@@ -383,7 +383,7 @@ static void az_apply_variable_max(uint16_t mm)
     if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 3) steps = 14u;
     /* 6C-23: step the live maximum to f/8 beyond the wide endpoint,
      * leaving the now-confirmed static dial range unchanged. */
-    if (UKIYO_AZ_IRIS_PROBE_VARIANT == 12 && mm > 80u) steps = 18u;
+    if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 12 && mm > 80u) steps = 18u;
     const uint8_t desc = EM_AV_DESC(selector_raw(steps));
     em_msg_05[50] = desc; /* pl[44] */
     em_msg_05[52] = desc; /* pl[46], unknown second aperture */
@@ -529,9 +529,12 @@ void ukiyo_profile_apply(void)
             em_msg_08[26] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u;
             em_msg_08[27] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u :
                 (UKIYO_AZ_IRIS_PROBE_VARIANT >= 10 ? 0x28u : 0x50u);
-            const uint16_t shift = (UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
-                                    UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u :
-                (uint16_t)(selector_raw(14u) - selector_raw(0u));
+            /* 6C-24: enable the hypothesized zoom iris shift limit,
+             * using the rated f/1 to f/2.8 AV difference (three stops). */
+            const uint16_t shift = UKIYO_AZ_IRIS_PROBE_VARIANT == 13 ? 0x0300u :
+                ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
+                  UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u :
+                 (uint16_t)(selector_raw(14u) - selector_raw(0u)));
             em_msg_08[31] = EM_LO(shift);
             em_msg_08[32] = (uint8_t)((em_msg_08[32] & 0xf0u) | (EM_HI(shift) & 0x0fu));
             /* 6C-17: shift the rated wide focal endpoint only. All
