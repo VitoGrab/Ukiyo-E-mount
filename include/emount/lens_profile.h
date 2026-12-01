@@ -35,11 +35,12 @@ uint32_t ukiyo_az_changes(void);
 /* Temporary 6C-14 variants: 0=reference, 1=A reversed endpoints/curve,
  * 2=B zero shift, 3=C constant live descriptor,
  * 4=D zero shift and constant live descriptor (6C-15),
- * 5=as D, with fixed wide-end 0x06 zoom position (6C-16). */
+ * 5=as D, with fixed wide-end 0x06 zoom position (6C-16),
+ * 6=as D, with rated minimum focal length 75 mm (6C-17). */
 #ifndef UKIYO_AZ_IRIS_PROBE_VARIANT
 #define UKIYO_AZ_IRIS_PROBE_VARIANT 0
 #endif
-#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 5
+#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 6
 #error "Invalid AZ iris probe variant"
 #endif
 uint8_t ukiyo_az_variable_max_probe(void);

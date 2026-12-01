@@ -511,6 +511,12 @@ void ukiyo_profile_apply(void)
                 (uint16_t)(selector_raw(14u) - selector_raw(0u));
             em_msg_08[31] = EM_LO(shift);
             em_msg_08[32] = (uint8_t)((em_msg_08[32] & 0xf0u) | (EM_HI(shift) & 0x0fu));
+            /* 6C-17: shift the rated wide focal endpoint only. All
+             * accepted focal values (80..200 mm) remain inside the range. */
+            if (UKIYO_AZ_IRIS_PROBE_VARIANT == 6) {
+                em_msg_08[22] = 0x00u;
+                em_msg_08[23] = 0x75u;
+            }
             const uint16_t sum08 = profile_sum(em_msg_08, EM_LEN_08);
             em_msg_08[EM_LEN_08 - 3u] = EM_LO(sum08);
             em_msg_08[EM_LEN_08 - 2u] = EM_HI(sum08);

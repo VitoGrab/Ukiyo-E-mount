@@ -58,6 +58,9 @@ static void check_az_focal(unsigned mm) {
         assert(ukiyo_az_iris_shift_max() ==
                ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
                  UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u : 0x04aau));
+        assert(em_msg_08[22] == 0x00u);
+        assert(em_msg_08[23] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 6 ? 0x75u : 0x80u));
+        assert(em_msg_08[24] == 0x02u && em_msg_08[25] == 0x00u);
         assert((em_msg_08[32] & 0xf0u) == 0u);
         unsigned sum08 = 0;
         for (unsigned i = 1; i < EM_LEN_08 - 3u; ++i) sum08 += em_msg_08[i];

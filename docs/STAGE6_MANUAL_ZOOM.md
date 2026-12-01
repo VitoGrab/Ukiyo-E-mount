@@ -374,6 +374,32 @@ Build standard Debug (`seeed_xiao`) and use the same stored Arsat AZ profile. Af
 
 Host assertions cover the full Arsat sweep and other AZ profiles with variant 5; compilation and hardware verification are pending.
 
+### 6C-16 hardware result — 2026-12-01
+
+Variant 5 (`5d186f11a31985eafb6c17b634d7294a0d2ae1ec`) did not extend the wider aperture range to 85 mm. The three supplied JPEG EXIF excerpts show:
+
+| Field | DSC04921.JPG | DSC04922.JPG | DSC04923.JPG |
+|---|---|---|---|
+| FocalLength (EXIF and Sony) | 80 mm | 85 mm | 80 mm |
+| LensZoomPosition | 0% | 0% | 0% |
+| FNumber | f/1 | f/5.6 | f/1 |
+| MaxApertureValue | f/1 | f/5 | f/1 |
+| SonyMaxApertureValue | f/5 | f/5 | f/5 |
+| LensSpec / LensInfo | E 80-200mm F1-5 / 80-200mm f/1-5 | Same | Same |
+| FocusMode | Manual | Manual |
+
+The original Arsat AZ model name and unknown Sony lens ID were retained. At the initial 80 mm position, the body displayed f/1. At 85 mm the range narrowed; after returning to 80 mm the range expanded again but one on-screen indication remained at f/5. The final image nevertheless records FNumber=f/1. A cold-start live drive ramp again ran from 0x1000 to 0x14AA (t=33119–34441 ms). The two 80 mm exposures contained live 0x03=0x14AA and no observed 0x1B; the 85 mm exposure contained live 0x03=0x1500 and A1B raw=0x1500. Final status confirms variant 5, AZ_ZOOM_POSITION=0, AZ_MAX_DESCRIPTOR=0x2D, AZ_IRIS_SHIFT_MAX=0, AZ_CHANGES=2, APERTURE_EVENTS_DROPPED=0, BAD_FRAMES=5, UART_ERRORS=0, REQUEST_DROPPED=0 and FAILED_SESSIONS=1. A cold session succeeded; no short wake was exercised. The original JPEGs were not independently inspected.
+
+The fixed 0x06 position was reflected in EXIF even at 85 mm, but was insufficient to reproduce wide-end aperture expansion at that focal length. This separates the zoom-position pair from the aperture-range decision under the tested conditions; it does not exclude interactions with other fields. A comparison of current focal against rated minimum focal is a leading hypothesis.
+
+### 6C-17 rated wide focal endpoint probe (v0.5.2)
+
+Variant 6 returns to the variant 4 reference (normal dynamic 0x06 position, zero iris shift, constant f/5 descriptors, rated f/1–5). Change only the rated shortest focal length in 0x08 pl[16..17] from 80 to 75 mm, BCD bytes 00 75, after the exact Arsat AZ profile has been identified and before the checksum is refreshed. Rated longest focal remains 200 mm. The accepted map and all current/capture focal fields remain 80–200 mm; every selectable focal is therefore inside the synthetic rated range, but no selectable focal equals the rated wide endpoint. The 0x06 normalized position continues to use the original map endpoints, not the synthetic nameplate. No BIN, other profile, selector range, capture aperture or Production configuration changes.
+
+Use standard Debug (`seeed_xiao`), cold start, and the same stored Arsat AZ profile. Confirm AZ_IRIS_PROBE_VARIANT=6 and take representative images at 80 and 85 mm, then return to 80 mm. Compare body display/range, FNumber, MaxApertureValue, SonyMaxApertureValue, MinFocalLength, LensSpec, current focal, zoom position and 0x1B. The EXIF nameplate is intentionally inaccurate for this probe. If the expansion disappears while the 80 mm map position is unchanged, the rated focal endpoint is implicated. If the expansion persists, exact equality with the rated minimum is not necessary in this setup. Neither outcome proves the body's exact comparison algorithm; a separate endpoint-migration test could distinguish equality from threshold behavior. No release use of the synthetic nameplate.
+
+Host assertions cover the changed endpoint bytes, checksum, unchanged focal sweep and other AZ profiles. Compilation and hardware verification are pending.
+
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.
