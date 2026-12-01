@@ -108,8 +108,8 @@ class BinaryProfileTests(unittest.TestCase):
             ):
                 path = CONFIG.parent / (key + '.bin')
                 subprocess.run([str(exe), '--az', str(path), *map(str, (tag, low, high, mid, mid_mm, max_mm))], cwd=ROOT, check=True)
-            # Each independent 6C-14 firmware variant gets the same AZ sweep.
-            for variant in (1, 2, 3):
+            # Each 6C-14/15 firmware variant gets the same AZ sweep.
+            for variant in (1, 2, 3, 4):
                 variant_exe = tmp / f'test-iris-{variant}'
                 subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra',
                                 '-Iinclude', '-Iinclude/emount',

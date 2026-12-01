@@ -326,13 +326,37 @@ Variant B EXIF excerpt:
 
 The recorded f/1 differs from the accepted AZ selector raw value and observed live aperture drive of f/5. This demonstrates that these values need not agree; the exact body-side calculation and capture protocol path remain unknown. No physical iris measurement is implied. The original image was not independently inspected.
 
-Variant C retained expansion only at 80 mm, based on the hardware observation; no serial status, capture log or EXIF excerpt was supplied for this variant.
+Variant C retained expansion only at 80 mm. Two status snapshots confirm variant 3, 80 mm, AZ_RAW=0x14AA, AZ_ZOOM_POSITION=0, AZ_MAX_DESCRIPTOR=0x2D (constant f/5), and AZ_IRIS_SHIFT_MAX=0x4AA. The later sweep reached 200 mm, returned to 80 mm, and included transitions between 80 and 85 mm. One successful short wake was recorded, with zero retries and cold reinits. AZ_CHANGES increased from 9 to 17. APERTURE_EVENTS_DROPPED remained at 4566 between snapshots; BAD_FRAMES increased from 19 to 30, UART_ERRORS and REQUEST_DROPPED remained zero, and FAILED_SESSIONS=0.
+
+| Field | DSC04913.JPG | DSC04914.JPG |
+|---|---|---|
+| FocalLength (EXIF and Sony) | 80 mm | 85 mm |
+| LensZoomPosition | 0% | 4% |
+| FNumber | f/1 | f/5.6 |
+| MaxApertureValue | f/1 | f/5 |
+| SonyMaxApertureValue | f/5 | f/5 |
+| LensSpec / LensInfo | E 80-200mm F1-5 / 80-200mm f/1-5 | Same |
+| LensE-mountVersion | 1.08 | 1.08 |
+| LensFirmwareVersion | Ver.05.002 | Ver.05.002 |
+| FocusMode | Manual | Manual |
+
+Both images retain the original Arsat AZ LensModel and unknown Sony lens ID. The supplied 80 mm capture sequence contains live 0x03=0x14AA before and after exposure and no observed 0x1B. At 85 mm, two capture sequences contain live 0x03=0x1500 and A1B raw=0x1500. No new diagnostic drops were counted between the status snapshots; absence of a logged 0x1B at 80 mm does not independently prove absence on the wire. The large earlier loss count limits conclusions about earlier events. EXIF and serial excerpts were supplied; the original JPEGs were not independently inspected. The discontinuity between 0% and 4% zoom position despite constant 0x05 maximum descriptor strengthens the endpoint-state hypothesis, but does not yet isolate focal length from zoom position. The version tags are also positive evidence relevant to issue #3; no general cross-profile/body acceptance is implied.
 
 ### 6C-14 interpretation and next hypothesis
 
 Neither a nonzero iris shift field nor a changing live maximum descriptor is individually necessary for the observed wide-end expansion. These tests do not establish that both can be removed simultaneously without changing the result. The rated wide/tele aperture declaration in 0x08 pl[20..21], potentially combined with focal or zoom-position information, is the leading candidate. Variant A changes two factors relative to variant 0 and cannot isolate the endpoint direction alone.
 
-A possible next controlled experiment is to hold the 0x05 maximum descriptor at f/5 and the iris shift at zero, compare variable and equal 0x08 endpoint declarations while leaving the selector mapping unchanged, and then vary reported zoom position independently of focal length if the declaration-only comparison reproduces the effect. Each condition should be isolated from unrelated protocol changes. Capture EXIF and 0x03/0x1B evidence at settled positions, distinguish displayed/recorded aperture from actual drive values, and record diagnostic loss counters. No new firmware experiment or production acceptance is included in this documentation update.
+A possible next controlled experiment is to hold the 0x05 maximum descriptor at f/5 and the iris shift at zero, compare variable and equal 0x08 endpoint declarations while leaving the selector mapping unchanged, and then vary reported zoom position independently of focal length if the declaration-only comparison reproduces the effect. Each condition should be isolated from unrelated protocol changes. Capture EXIF and 0x03/0x1B evidence at settled positions, distinguish displayed/recorded aperture from actual drive values, and record diagnostic loss counters. No production acceptance is implied by these results.
+
+### 6C-15 combined isolation probe (v0.5.2)
+
+Variant 4 (D) combines the B and C conditions: 0x08 rated endpoints f/1–5, iris shift zero, and all three existing 0x05 maximum descriptor bytes fixed at f/5 (0x2D) throughout the Arsat AZ sweep. The existing 0x08 selector range f/5–81, current aperture, focal mapping, 0x06 zoom position and capture fields remain unchanged. Other profiles and all BIN files are unchanged.
+
+Use the standard Debug environment `seeed_xiao` for the current experiment. The three dedicated A/B/C PlatformIO environments are retired from the active configuration; their source and build definitions remain available in commit `36a1e75854a112f3ed626c78752a35c82c294ea2`, and the host test continues to exercise variants 0–4. The Production environment is unchanged from the preceding revision and is not the environment for this test. No production qualification is implied.
+
+After a cold start with the existing Arsat AZ profile, verify AZ_IRIS_PROBE_VARIANT=4, AZ_IRIS_SHIFT_MAX=0x0 and AZ_MAX_DESCRIPTOR=0x2D. Observe the selector at 80 mm, 85 mm and 200 mm, then return to 80 mm. Capture representative JPEGs at 80 and 85 mm, with 0x03/0x1B and status evidence. If wide-end expansion persists, neither the dynamic descriptor nor nonzero shift is required in combination under these conditions. If it disappears, the interaction between the two cannot be excluded. Do not change the zoom-position field in this test. A separate position-isolation test can follow the result.
+
+The new host assertions cover the combined variant and the existing sweep; build and hardware results are pending.
 
 ### Parallel body-powered standby observation
 

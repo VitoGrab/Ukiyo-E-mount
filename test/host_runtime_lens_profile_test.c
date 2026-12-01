@@ -51,12 +51,13 @@ static void check_az_focal(unsigned mm) {
                                         29u, 32u, 35u, 37u, 40u, 43u, 45u};
         unsigned step = ((mm - 80u) * 7u + 30u) / 60u;
         if (UKIYO_AZ_IRIS_PROBE_VARIANT == 1) step = 14u - step;
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 3) step = 14u;
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 3 || UKIYO_AZ_IRIS_PROBE_VARIANT == 4) step = 14u;
         expected = desc[step];
         assert(em_msg_08[26] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u));
         assert(em_msg_08[27] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u : 0x50u));
         assert(ukiyo_az_iris_shift_max() ==
-               (UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ? 0u : 0x04aau));
+               ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
+                 UKIYO_AZ_IRIS_PROBE_VARIANT == 4) ? 0u : 0x04aau));
         assert((em_msg_08[32] & 0xf0u) == 0u);
         unsigned sum08 = 0;
         for (unsigned i = 1; i < EM_LEN_08 - 3u; ++i) sum08 += em_msg_08[i];
