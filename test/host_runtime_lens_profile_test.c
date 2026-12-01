@@ -74,7 +74,7 @@ static void check_az_focal(unsigned mm) {
         if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14) {
             assert((em_msg_08[30] & 0x40u) != 0u);
             assert((em_msg_08[30] & 0x20u) ==
-                   (UKIYO_AZ_IRIS_PROBE_VARIANT == 15 ? 0x20u : 0u));
+                   (UKIYO_AZ_IRIS_PROBE_VARIANT >= 15 ? 0x20u : 0u));
         }
         assert(em_msg_08[24] == 0x02u && em_msg_08[25] == 0x00u);
         assert((em_msg_08[32] & 0xf0u) == 0u);
@@ -222,7 +222,7 @@ int main(int argc, char **argv) {
                         assert(em_msg_05[j] == before[j]);
             }
         }
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14 && ukiyo_az_variable_max_probe()) {
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 15 && ukiyo_az_variable_max_probe()) {
             assert(!ukiyo_az_manual_active() && ukiyo_az_manual_reports() == 0u);
             ukiyo_az_manual_prepare_status();
             assert(u16(em_msg_05 + 23) == 0u && !(em_msg_05[25] & 1u));
@@ -242,10 +242,28 @@ int main(int argc, char **argv) {
             assert(!ukiyo_az_manual_active() && !(em_msg_05[25] & 1u));
             check_az_focal(initial_mm);
         }
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 16 && ukiyo_az_variable_max_probe()) {
+            assert(ukiyo_az_manual_active());
+            assert(u16(em_msg_05 + 23) == 0x1455u && (em_msg_05[25] & 1u));
+            const unsigned reports = ukiyo_az_manual_reports();
+            static const uint8_t phases[] = {0x94u, 0x1Cu, 0x18u, 0x1Cu};
+            for (unsigned i = 0; i < sizeof(phases); ++i) {
+                ukiyo_az_observe(lo, lo, phases[i], 6000u + 40u * i);
+                ukiyo_az_manual_prepare_status();
+                assert(ukiyo_az_manual_active());
+                assert(u16(em_msg_05 + 23) == 0x1455u && (em_msg_05[25] & 1u));
+            }
+            ukiyo_az_manual_reset();
+            ukiyo_az_manual_prepare_status();
+            assert(ukiyo_az_manual_active() && ukiyo_az_manual_reports() == reports + 5u);
+            assert(u16(em_msg_05 + 6) == lo && u16(em_msg_1B + 6) == lo);
+            check_az_focal(initial_mm);
+        }
         read_image("profiles/helios-44m-4.bin", image);
         assert(ukiyo_profile_stage(image, sizeof(image)));
         ukiyo_profile_apply();
         assert(ukiyo_az_map() == UKIYO_AZ_NONE);
+        assert(!ukiyo_az_manual_active());
         stable(hi, 1000u);
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();

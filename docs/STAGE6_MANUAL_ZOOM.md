@@ -547,6 +547,29 @@ Variant 15 retains every variant 14 parameter, including the unreachable 79 mm r
 
 Use standard Debug (`seeed_xiao`) with a cold session and the same Arsat AZ BIN. Confirm variant 15, f/5 dial minimum, normal focal selection, and whether half-press changes the display or disables the dial. Repeat captures at 80 mm (f/5) and 105 mm (f/9), checking FNumber, focal length, MaxApertureValue and SonyMaxApertureValue. Verify AZ_MANUAL_REPORTS increases and AZ_MANUAL_ACTIVE clears after release. If the mechanical declaration disables the selector, record the behavior and stop; it is not an acceptable production solution. If EXIF remains virtual, a separate timing probe may be considered. Host assertions cover the added flag, unchanged bounds, manual report lifecycle and unaffected profiles. Production flags and BINs remain unchanged. Compilation and hardware verification are pending.
 
+### 6C-26 hardware result
+
+Variant 15 (`8a03bf8062b9f52dfa4ff0924e00556c3ecbdab2`) did not alter the observed dial behavior or capture aperture metadata relative to variant 14.
+
+| Field | DSC04928.JPG | DSC04929.JPG |
+|---|---|---|
+| FocalLength (EXIF and Sony) | 105 mm | 80 mm |
+| LensZoomPosition | 21% | 0% |
+| FNumber | f/9 | f/5 |
+| MaxApertureValue | f/5 | f/5 |
+| SonyMaxApertureValue | f/5 | f/5 |
+| LensSpec / LensInfo | E 79-200mm F4.5-5 / 79-200mm f/4.5-5 | Same |
+
+Both images retain manual focus and the Arsat AZ model. Original JPEGs were not independently inspected. A separate half-press interval t=35070–38072 ms has flags 0x18 without a capture sequence. Subsequent capture intervals at 105 and 80 mm also use 0x18; 0x1B raw 0x1655 appears at 105 mm but not in the supplied 80 mm sequence. Final status confirms variant 15, AZ_MANUAL_REPORTS=230, AZ_MANUAL_ACTIVE=0, AZ_CHANGES=5, AZ_WIRE_AV_MAX=0x14AA, AZ_MAX_DESCRIPTOR=0x2D, AZ_IRIS_SHIFT_MAX=0, APERTURE_EVENTS_DROPPED=0, BAD_FRAMES=13, UART_ERRORS=0, REQUEST_DROPPED=0, SESSION_COUNT=1, FAILED_SESSIONS=0 and MODE=SUSPENDED after 0x16. The startup drive ramp settled at raw 0x1655, so the accepted focal initially changed to 105 mm; this is consistent with a retained body aperture setting, not proof of an incorrect initial focal template. The mechanical ring declaration did not establish an EXIF override. Prepared reports do not establish that the camera consumed the field.
+
+### 6C-27 continuous absolute manual aperture report
+
+Variant 16 retains variant 15 and changes only the timing of the absolute manual aperture report: 0x05 pl[17..18]=0x1455 and pl[19] bit 0 stay valid from the initial status template onward, across all 0x03 phases and short wake resets. Both manual support and mechanical-ring flags remain set. The current drive fields, capture aperture fields, focal mapping, static AV range and synthetic nameplate remain unchanged. Continuous validity is a diagnostic control to test whether the body latches manual mode or aperture before the half-press phase; it is not intended as the final AZ design. AZ_MANUAL_ACTIVE now means effective report validity, not necessarily a capture phase; for variant 16 it stays one while the target profile is selected. AZ_MANUAL_REPORTS counts template preparations, including the cold initialization preparation, not wire acknowledgements.
+
+The upstream [0x05 field map](https://github.com/weiziqian/E-mount-protocol-RE/blob/main/docs/msg_0x05.md) places the manual report within the 105-byte form; [0x0A](https://github.com/weiziqian/E-mount-protocol-RE/blob/main/docs/msg_0x0A.md) documents ff 7f on all sampled a6000 sessions. Under the A7 IV field-bitmap interpretation this requests field 3. That does not prove that the a6000 consumes manual aperture values. Status now includes STATUS05_LEN and FIRST_0A_PAYLOAD from the existing first-request capture; the latter is not necessarily the latest request or a particular cold session after rearm. The same offsets are preserved by both short and long status paths.
+
+Use standard Debug (`seeed_xiao`), cold start. Request status while idle, before half-press; verify variant 16, AZ_MANUAL_ACTIVE=1 and increasing report count. Observe whether aperture display or body dial behavior changes. If selection remains functional, capture at 80 and 105 mm and compare FNumber and focal length. If the dial is disabled, record that and stop the trial. A negative result would exclude phase gating as the sole explanation under this declaration, but not prove absence of manual aperture support (e.g. body-side clamping to f/5 or lens-class conditions remain possible). Host assertions cover continuous validity in all tested phases, reset, unchanged drive and unaffected profiles. BINs and Production flags remain unchanged. Compilation and hardware verification are pending.
+
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.

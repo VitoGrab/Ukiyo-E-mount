@@ -402,13 +402,19 @@ uint16_t ukiyo_az_iris_shift_max(void) { return profile_u16(em_msg_08 + 31u) & 0
 uint16_t ukiyo_az_wire_av_max(void) { return profile_u16(em_msg_08 + 6u); }
 
 void ukiyo_az_manual_reset(void) { az_manual_phase = 0u; }
-uint8_t ukiyo_az_manual_active(void) { return az_manual_phase; }
+uint8_t ukiyo_az_manual_active(void)
+{
+    if (!az_variable_max_probe || UKIYO_AZ_IRIS_PROBE_VARIANT < 14) return 0u;
+    return UKIYO_AZ_IRIS_PROBE_VARIANT == 16 ? 1u : az_manual_phase;
+}
 uint32_t ukiyo_az_manual_reports(void) { return az_manual_reports; }
 
 void ukiyo_az_manual_prepare_status(void)
 {
     if (!az_variable_max_probe || UKIYO_AZ_IRIS_PROBE_VARIANT < 14) return;
-    const uint8_t active = az_manual_phase;
+    /* 6C-27: hold the absolute report valid from the first status
+     * onward, to test whether the body latches it before half-press. */
+    const uint8_t active = ukiyo_az_manual_active();
     /* Absolute manual aperture, separate from the virtual drive value.
      * Only main context modifies the outgoing status template. */
     em_msg_05[23] = active ? EM_LO(0x1455u) : 0u;
@@ -583,7 +589,7 @@ void ukiyo_profile_apply(void)
                 em_msg_08[23] = 0x79u;
                 em_msg_08[26] = 0x45u;
                 em_msg_08[30] |= 0x40u; /* pl[24], manual support */
-                if (UKIYO_AZ_IRIS_PROBE_VARIANT == 15)
+                if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 15)
                     em_msg_08[30] |= 0x20u; /* pl[24], mechanical ring */
                 ukiyo_az_manual_prepare_status();
             }
