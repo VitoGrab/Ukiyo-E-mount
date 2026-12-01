@@ -13,11 +13,15 @@ focal length and an identifiable lens name in EXIF metadata. Start with
 a popular Helios 44M-4 lens - manual-focus 58 mm f/2 lens profile and expand 
 to other lenses including zoom lenses.
 
+## Power consumption limitation
+
+Ukiyo may remain powered even when the camera is switched off, causing significant battery drain. Until further power optimizations are validated, disconnect the adapter from the camera for extended periods of non-use. Physically detach the camera before USB maintenance.
+
 ## ROADMAP
 
 ### Development stages
 
-Stage numbers describe work packages; firmware versions identify actual code milestones. New releases use three-component versions (e.g. v0.5.0); historical compact labels refer to the original development milestones. Latest release milestone: **v0.5.0**, standalone camera-powered prototype with the direct-power profile-maintenance correction included. The pre-release power and sleep build was functionally validated on Sony a6000; final regression remains open. See [v0.5.0 release notes](docs/releases/v0.5.0.md).
+Stage numbers describe work packages; firmware versions identify actual code milestones. New releases use three-component versions (e.g. v0.5.0); historical compact labels refer to the original development milestones. Current release milestone: **v0.6.0**, manual zoom development preview for the tested a6000. See [v0.6.0 release notes](docs/releases/v0.6.0.md).
 
 | Stage | Deliverable | Exit criterion | Status |
 |---|---|---|---|
@@ -36,12 +40,13 @@ Stage numbers describe work packages; firmware versions identify actual code mil
 | 4.10. Standalone binary profiles | Catalog, 16 prime BINs, shared templates, v1 format and fallback | Independent generated profile images | Implemented (v0.410); camera validation followed in v0.411 |
 | 4.11. Persistent prime profiles | Reserved Flash, USB CDC programming, readback, reset, BOSSA 1.9 retention | Change prime profile without rebuilding; preserve it across changed firmware uploads | Passed on a6000 (v0.411); merged to main |
 | 5. Standalone power | Direct LOGIC_VCC prototype and low-power IDLE0 sleep | Functional body-only startup, remount and sleep/wake | Passed on a6000; final electrical and production qualification open (v0.5.0) |
-| 6. Manual zoom profiles | Focal range, default/current focal length and optical metadata | Validated zoom profile generation, programming and camera behavior | **Next** — [Stage 6 plan](docs/STAGE6_MANUAL_ZOOM.md) · [issue #5](https://github.com/VitoGrab/Ukiyo-E-mount/issues/5) |
-| 7. Cross-body compatibility | a6500 and additional bodies | Verify mount, MF, EXIF, zoom, sleep/wake and remount | After zoom |
-| 8. Mechanical integration | SELP1650 service contact assembly and internal carrier | Secure fit, no shorts, optics unaffected | Parallel hardware track; parts planned |
-| 9. Optional extras | Aperture sensing, I2C sensors, other experiments | Separate proof-of-concept tests | Future, not required for core firmware |
+| 6. Manual zoom profiles | Focal range, default/current focal length and optical metadata | Validated zoom profile generation, programming and camera behavior | Feature milestone complete on a6000; final regression open (v0.6.0) — [Stage 6 evidence](docs/STAGE6_MANUAL_ZOOM.md) · [issue #5](https://github.com/VitoGrab/Ukiyo-E-mount/issues/5) |
+| 7. Power management | Reduce active and suspended consumption | Preserve protocol timing, profile maintenance and wake | Next; [issue #8](https://github.com/VitoGrab/Ukiyo-E-mount/issues/8) |
+| 8. Cross-body compatibility | a6500 and additional bodies | Verify mount, MF, EXIF, zoom, sleep/wake and remount | After zoom |
+| 9. Mechanical integration | SELP1650 service contact assembly and internal carrier | Secure fit, no shorts, optics unaffected | Parallel hardware track; parts planned |
+| 10. Optional extras | Aperture sensing, I2C sensors, other experiments | Separate proof-of-concept tests | Future, not required for core firmware |
 
-The prime-lens firmware feature set is complete for the tested a6000 prototype. Zoom development comes before systematic cross-body testing. Mechanical work can proceed in parallel. No general E-mount compatibility or production-ready hardware claim is made.
+The prime-lens firmware feature set is complete for the tested a6000 prototype. Power management follows the zoom feature milestone, before systematic cross-body testing. Mechanical work can proceed in parallel. No general E-mount compatibility or production-ready hardware claim is made.
 
 ### Stage 4.5: characterized body lifecycle (a6000; completed 2026-11-25)
 
@@ -90,13 +95,13 @@ The numbered list below retains the complete long-term acceptance criteria.
 
 `config/protocol_identity.json` is the single source of truth for the project version and E-mount protocol revision.
 
-- The current development project version is `0.5.2` (Stage 6C, dynamic AZ). For `0.MINOR.PATCH`, MINOR maps to the Sony firmware major byte and PATCH to the suffix byte: `0.4.11` -> `pl[6]=0x04`, `pl[5]=0x0B`; `0.5.0` -> `pl[6]=0x05`, `pl[5]=0x00`. The historic `0.411` label corresponds to `0.4.11`.
-- The suffix occupies one byte (0–255). The generated v0.5.2 identity is expected to render as `Ver.05.002`; the historical v0.411 identity was expected to render as `Ver.04.011`; `Ver.04.008` was observed in an earlier capture, not established as the current firmware identity.
+- The current project version is `0.6.0` (Stage 6, manual zoom). For `0.MINOR.PATCH`, MINOR maps to the Sony firmware major byte and PATCH to the suffix byte: `0.4.11` -> `pl[6]=0x04`, `pl[5]=0x0B`; `0.5.0` -> `pl[6]=0x05`, `pl[5]=0x00`. The historic `0.411` label corresponds to `0.4.11`.
+- The suffix occupies one byte (0–255). The generated v0.6.0 identity is expected to render as `Ver.06.000`; the historical v0.411 identity was expected to render as `Ver.04.011`; `Ver.04.008` was observed in an earlier capture, not established as the current firmware identity.
 - The a6000 test has also produced `Ver.04.003` after setting `pl[5]=0x03`, supporting the suffix mapping. The body-side reason that version MakerNotes appear only on some captures remains unresolved; retain [issue #3](https://github.com/VitoGrab/Ukiyo-E-mount/issues/3) as open.
 - `emount_protocol_version` remains `1.08`. The 1.31 experiment was not necessary for the EXIF fields and is not the selected baseline.
 - `tools/prepare_lens_profiles.py` derives both firmware bytes from `project_version`, generates firmware identity constants; the engine inserts them into message `0x07` and recalculates its checksum at initialization. There is no separate firmware-version override or duplicate version field.
 - `--verify-only` checks that all supported BINs, fallback header and firmware identity header match their sources.
-- Monitor startup, `h` help and status output use the generated `v0.5.2` label; there is no separate version command.
+- Monitor startup, `h` help and status output use the generated `v0.6.0` label; there is no separate version command.
 
 ### Stages 4.6.2–4.7: powerbank validation and cleanup
 

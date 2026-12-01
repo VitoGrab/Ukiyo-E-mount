@@ -647,3 +647,7 @@ The first standard map slot is now 18 mm at f/1, rather than 20 mm. See the [map
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.
+
+## Stage 6 feature closure — v0.6.0 (2026-12-01)
+
+The maintainer selected the cleaned DZ/AZ implementation for the v0.6.0 development-preview milestone. Sirius AZ endpoint captures confirm 18 mm at virtual f/1 and 28 mm at virtual f/1.6, with matching EXIF/Sony focal tags, 0%/100% zoom position, MF and synthetic rated range 17–28 mm. The prior 18 mm hardware gate is satisfied. Full final-build host/production/lifecycle and cross-body regression remain open; this is a feature closure, not unconditional qualification. See [release notes](releases/v0.6.0.md). The monitoring branch is not included. Power optimization is deferred to Stage 7.

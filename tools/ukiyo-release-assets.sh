@@ -53,10 +53,10 @@ with open("profiles/profiles.json") as f:
 
 with ZipFile(sys.argv[1], "w", ZIP_DEFLATED) as archive:
     for profile in catalog:
-        if profile["lens_type"] == "prime":
-            archive.write(f"profiles/{profile['profile_id']}.bin")
+        archive.write(f"profiles/{profile['profile_id']}.bin")
 
     archive.write("profiles/profiles.json")
+    archive.write("profiles/focal_length_maps.json")
     archive.write("profiles/README.md")
 PY
 
