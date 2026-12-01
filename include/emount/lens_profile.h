@@ -39,11 +39,12 @@ uint32_t ukiyo_az_changes(void);
  * 5=as D, with fixed wide-end 0x06 zoom position (6C-16),
  * 6=as D, with rated minimum focal length 75 mm (6C-17),
  * 7=as 6, but second selector position reports 75 mm (6C-18),
- * 8=as 7, but second live focal word remains 85 mm (6C-19). */
+ * 8=as 7, but second live focal word remains 85 mm (6C-19),
+ * 9=as 7, but first live focal word remains 85 mm (6C-20). */
 #ifndef UKIYO_AZ_IRIS_PROBE_VARIANT
 #define UKIYO_AZ_IRIS_PROBE_VARIANT 0
 #endif
-#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 8
+#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 9
 #error "Invalid AZ iris probe variant"
 #endif
 uint8_t ukiyo_az_variable_max_probe(void);

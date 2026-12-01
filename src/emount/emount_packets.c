@@ -412,6 +412,12 @@ void ukiyo_az_apply_pending(void)
         em_msg_05[32] = EM_LO(850u);
         em_msg_05[33] = EM_HI(850u);
     }
+    /* 6C-20: complementary split; change only the first live word
+     * relative to variant 7. Both capture pairs stay at 75 mm. */
+    if (az_variable_max_probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 9 && map[index] == 85u) {
+        em_msg_05[30] = EM_LO(850u);
+        em_msg_05[31] = EM_HI(850u);
+    }
     az_put_focal(em_msg_28, 10u, focal);
     az_put_focal(em_msg_35, 10u, focal);
     az_apply_variable_max(map[index]);

@@ -42,10 +42,11 @@ static void check_az_focal(unsigned mm) {
         strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0;
     const unsigned wire_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT >= 7 && mm == 85u) ? 75u : mm;
     const unsigned second_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 8 && mm == 85u) ? 85u : wire_mm;
+    const unsigned first_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 9 && mm == 85u) ? 85u : wire_mm;
     const unsigned focal = wire_mm * 10u;
-    assert(ukiyo_az_focal_mm() == wire_mm);
+    assert(ukiyo_az_focal_mm() == first_mm);
     assert(ukiyo_az_focal_second_mm() == second_mm);
-    assert(u16(em_msg_05 + 30) == focal && u16(em_msg_05 + 32) == second_mm * 10u);
+    assert(u16(em_msg_05 + 30) == first_mm * 10u && u16(em_msg_05 + 32) == second_mm * 10u);
     assert(ukiyo_az_variable_max_probe() == probe);
     unsigned expected = (u16(em_msg_08 + 6) - 3840u + 16u) / 32u;
     if (probe) {

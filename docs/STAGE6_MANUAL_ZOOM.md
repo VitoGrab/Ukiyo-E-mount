@@ -430,6 +430,20 @@ Use standard Debug (`seeed_xiao`), cold start, and the same profile. Step throug
 
 Host assertions cover the full sweep and the intentionally split live pair, with unchanged capture pairs and position. Compilation and hardware verification are pending.
 
+### 6C-19 hardware result
+
+Variant 8 (`5b2a4742a7a1ee257375ebbb84e05bdc86a97d07`) did not reproduce aperture-range expansion at f/5, f/5.6 or the other tested selector positions. Repeated transitions through the second selector step were observed. Final status confirms AZ_IRIS_PROBE_VARIANT=8, AZ_RAW=0x1500, AZ_FOCAL_MM=75, AZ_FOCAL_SECOND_MM=85, AZ_ZOOM_POSITION=0x2AB, AZ_MAX_DESCRIPTOR=0x2D, AZ_IRIS_SHIFT_MAX=0, AZ_CHANGES=14, APERTURE_EVENTS_DROPPED=0, BAD_FRAMES=8, UART_ERRORS=0, REQUEST_DROPPED=0, SESSION_COUNT=1 and FAILED_SESSIONS=0. A cold handshake succeeded. An initial live aperture-drive ramp from 0x1000 to 0x1500 was recorded; this is not evidence of independently selectable sub-f/5 positions. No capture, EXIF or short wake evidence was supplied.
+
+Matching only the first live focal word to the declared wide endpoint is insufficient under these conditions. The second word may determine the range, or agreement between the two words may be required. The complementary split is needed to distinguish these possibilities.
+
+### 6C-20 complementary live focal word split (v0.5.2)
+
+Variant 9 retains variant 7 as its reference. At selector raw 0x1500, set 0x05 pl[24..25] to 850 (85 mm) and pl[26..27] to 750 (75 mm). Both capture focal pairs in 0x28 and 0x35 remain 750, rated endpoints remain 75–200 mm, rated apertures f/1–5, iris shift zero, maximum descriptors constant f/5, and normalized zoom position unchanged. This is the complementary condition to variant 8. All other selector positions report equal normal focal values. No changes to other profiles, stored BINs or Production configuration.
+
+Use the standard Debug environment and the same Arsat AZ profile. After a cold start, move slowly through f/5, f/5.6 and f/6.3, and reverse. At the second step, confirm AZ_IRIS_PROBE_VARIANT=9, AZ_RAW=0x1500, AZ_FOCAL_MM=85, AZ_FOCAL_SECOND_MM=75 and AZ_ZOOM_POSITION=0x2AB. If expansion returns, the second-word endpoint match is sufficient in this configuration despite the first word not matching; if not, both words matching or another consistency condition may be required. No image is required for the UI outcome. Do not infer the meaning of either focal word for EXIF from this test alone.
+
+Host assertions cover the complementary split, unchanged capture pairs, all Arsat selector steps and unaffected AZ profiles. Compilation and hardware verification are pending.
+
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.
