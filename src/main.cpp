@@ -70,6 +70,11 @@ void handle_command(const char* cmd) {
     else ukiyoemount::emulator::trace();
   } else if (!strcmp(cmd, "camera trace clear")) {
     ukiyoemount::emulator::clear_trace();
+  #if defined(UKIYO_BODY_RX_TRACE) && UKIYO_BODY_RX_TRACE
+  } else if (!strncmp(cmd, "rx mark ", 8)) {
+    // The timestamped command echo is the marker; never change camera state.
+    Serial.println("BODY_RX_MARK");
+  #endif
   } else if (!strcmp(cmd, "camera trace mark")) {
     ukiyoemount::emulator::mark_trace();
   } else if (!strcmp(cmd, "camera stop")) {

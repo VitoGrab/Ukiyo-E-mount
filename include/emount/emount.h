@@ -133,6 +133,19 @@ void em_trace_user_mark(void);
 uint16_t em_trace_cs_omitted(void);
 uint8_t em_trace_triggered(void);
 
+#if defined(UKIYO_BODY_RX_TRACE) && UKIYO_BODY_RX_TRACE
+/* Research-only complete validated body frame stream. */
+#define EM_BODY_RX_CAP 256u
+struct em_body_rx_event {
+    uint32_t sequence, t_us;
+    uint16_t length;
+    uint8_t bytes[EM_BODY_RX_CAP];
+};
+uint8_t em_body_rx_pop(struct em_body_rx_event *out);
+uint32_t em_body_rx_seen(void);
+uint32_t em_body_rx_dropped(void);
+#endif
+
 extern volatile uint8_t  em_shutdown_acked;  /* 0x16 answered, status loop off */
 extern volatile uint32_t em_t_shutdown;      /* ms when it was answered */
 extern volatile uint32_t em_t_revived;       /* ms a new session reopened us */

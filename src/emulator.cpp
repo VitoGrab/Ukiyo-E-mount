@@ -237,6 +237,59 @@ void poll_aperture_monitor() {
   pending = false;
 }
 
+#if defined(UKIYO_BODY_RX_TRACE) && UKIYO_BODY_RX_TRACE
+/* Complete, reconstructable hex records in small independent lines.
+ * RXF <sequence> <micros> <length>; RXD <sequence> <offset> <hex>.
+ * No formatting in the ISR, no waits for CDC. */
+uint32_t body_rx_usb_errors = 0;
+void poll_body_rx() {
+  static struct em_body_rx_event event;
+  static bool pending = false, header = false;
+  static uint16_t offset = 0;
+  if (!Serial || trace_dump.active) return;
+  if (!pending) {
+    pending = em_body_rx_pop(&event) != 0;
+    if (!pending) return;
+    header = true;
+    offset = 0;
+  }
+  char line[64];
+  unsigned count = 0;
+  int n;
+  if (header) {
+    n = snprintf(line, sizeof(line), "RXF %lu %lu %u\n",
+                 (unsigned long)event.sequence, (unsigned long)event.t_us,
+                 (unsigned)event.length);
+  } else {
+    n = snprintf(line, sizeof(line), "RXD %lu %u ",
+                 (unsigned long)event.sequence, (unsigned)offset);
+    if (n <= 0 || (size_t)n >= sizeof(line)) {
+      ++body_rx_usb_errors; pending = false; return;
+    }
+    static const char hex[] = "0123456789ABCDEF";
+    count = event.length - offset;
+    if (count > 16u) count = 16u;
+    for (unsigned i = 0; i < count; ++i) {
+      const uint8_t v = event.bytes[offset + i];
+      line[n++] = hex[v >> 4]; line[n++] = hex[v & 15u];
+    }
+    line[n++] = '\n';
+  }
+  if (n <= 0 || (size_t)n >= sizeof(line)) {
+    ++body_rx_usb_errors; pending = false; return;
+  }
+  if (Serial.availableForWrite() < n) return;
+  if (Serial.write((const uint8_t*)line, (size_t)n) != (size_t)n) {
+    ++body_rx_usb_errors; pending = false; return;
+  }
+  if (header) header = false;
+  else {
+    offset += count;
+    if (offset >= event.length) pending = false;
+  }
+}
+#endif
+
 void poll_zoom_monitor() {
   static uint32_t reported = 0;
   const uint32_t changes = ukiyo_az_changes();
@@ -475,7 +528,15 @@ void poll() {
     last_frames_rx = em_frames_rx;
     last_frames_tx = em_frames_tx;
   }
-  if (em_handshake_done) { poll_zoom_monitor(); poll_aperture_monitor(); }
+  if (em_handshake_done) {
+#if !defined(UKIYO_BODY_RX_TRACE) || !UKIYO_BODY_RX_TRACE
+    poll_zoom_monitor(); poll_aperture_monitor();
+#else
+    /* The complete stream replaces the abbreviated per-event logs. */
+    struct em_aperture_event discarded;
+    (void)em_aperture_event_pop(&discarded);
+#endif
+  }
 #endif
 }
 
@@ -555,6 +616,11 @@ void status() {
   Serial.print("PROTOCOL_TRACE_CS_OMITTED="); Serial.println(em_trace_cs_omitted());
   Serial.print("PROTOCOL_TRACE_FROZEN="); Serial.println(em_trace_frozen());
   Serial.print("APERTURE_EVENTS_DROPPED="); Serial.println(em_aperture_event_dropped());
+#if defined(UKIYO_BODY_RX_TRACE) && UKIYO_BODY_RX_TRACE
+  Serial.print("BODY_RX_SEEN="); Serial.println(em_body_rx_seen());
+  Serial.print("BODY_RX_DROPPED="); Serial.println(em_body_rx_dropped());
+  Serial.print("BODY_RX_USB_ERRORS="); Serial.println(body_rx_usb_errors);
+#endif
   Serial.print("AZ_MAP="); Serial.println(ukiyo_az_map());
   Serial.print("AZ_FOCAL_MM="); Serial.println(ukiyo_az_focal_mm());
   Serial.print("AZ_RAW=0x"); Serial.println(ukiyo_az_current_raw(), HEX);
@@ -623,6 +689,9 @@ void trace() {
 
 void poll_trace() {
 #if UKIYO_PROTOCOL_ENGINE_PRESENT
+#if defined(UKIYO_BODY_RX_TRACE) && UKIYO_BODY_RX_TRACE
+  if (!trace_dump.active) { poll_body_rx(); return; }
+#endif
   if (!trace_dump.active || !Serial) return;
   if (trace_dump.pos == trace_dump.len) {
     if (trace_dump.index >= trace_dump.count) {

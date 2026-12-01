@@ -1151,11 +1151,59 @@ static void em_parse_records(const uint8_t *rx, uint16_t end)
 	}
 }
 
+#if defined(UKIYO_BODY_RX_TRACE) && UKIYO_BODY_RX_TRACE
+#if EM_RX_BUF_LEN > EM_BODY_RX_CAP
+#error "Body RX trace capacity must cover all accepted frames"
+#endif
+/* Single ISR producer, single main-context consumer. A full queue drops
+ * the new record, never delaying protocol service or overwriting a record
+ * the consumer is copying. The counters and sequence span cold sessions. */
+#define BODY_RX_SLOTS 8u
+static volatile struct em_body_rx_event body_rx_queue[BODY_RX_SLOTS];
+static volatile uint8_t body_rx_head, body_rx_tail;
+static volatile uint32_t body_rx_seen, body_rx_dropped;
+
+static void body_rx_record(const uint8_t *rx, uint16_t n)
+{
+    const uint32_t seq = ++body_rx_seen;
+    const uint8_t head = body_rx_head;
+    const uint8_t next = (uint8_t)((head + 1u) % BODY_RX_SLOTS);
+    if (next == body_rx_tail || n > EM_BODY_RX_CAP) {
+        ++body_rx_dropped;
+        return;
+    }
+    volatile struct em_body_rx_event *e = &body_rx_queue[head];
+    e->sequence = seq;
+    e->t_us = micros();
+    e->length = n;
+    for (uint16_t i = 0; i < n; ++i) e->bytes[i] = rx[i];
+    body_rx_head = next;
+}
+
+uint8_t em_body_rx_pop(struct em_body_rx_event *out)
+{
+    const uint8_t tail = body_rx_tail;
+    if (!out || tail == body_rx_head) return 0u;
+    const volatile struct em_body_rx_event *e = &body_rx_queue[tail];
+    out->sequence = e->sequence;
+    out->t_us = e->t_us;
+    out->length = e->length;
+    for (uint16_t i = 0; i < out->length; ++i) out->bytes[i] = e->bytes[i];
+    body_rx_tail = (uint8_t)((tail + 1u) % BODY_RX_SLOTS);
+    return 1u;
+}
+uint32_t em_body_rx_seen(void) { return body_rx_seen; }
+uint32_t em_body_rx_dropped(void) { return body_rx_dropped; }
+#endif
+
 /* One whole frame from the body, checksum verified: rx[0] is its 0xF0 and n
  * its declared length.  Chip-select interrupt context. */
 static void em_frame_in(const uint8_t *rx, uint16_t n)
 {
 	em_frames_rx++;
+#if defined(UKIYO_BODY_RX_TRACE) && UKIYO_BODY_RX_TRACE
+    body_rx_record(rx, n);
+#endif
 	em_last_class = rx[3];
 
 	/* Until the handshake completes, keep every frame.  A boot whose
