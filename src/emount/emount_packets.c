@@ -213,13 +213,16 @@ static unsigned selector_raw(unsigned index)
 /* A v1 image can match a map without carrying an explicit mode field.
  * This predicate only validates the virtual limits, never enables a mode. */
 static uint8_t mapped_zoom_range(int wide, int tele, unsigned focal,
-                                 unsigned max, unsigned min, unsigned now)
+                                 unsigned max, unsigned min, unsigned now,
+                                 uint8_t allow_shifted_wide)
 {
     if (tele <= wide) return 0u;
     const uint16_t *map = tele <= 210 ? ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
     unsigned lo = UKIYO_FOCAL_MAP_SIZE, hi = lo, current = lo;
     for (unsigned i = 0; i < UKIYO_FOCAL_MAP_SIZE; ++i) {
-        if (map[i] == (unsigned)wide) lo = i;
+        if (max == selector_raw(i) &&
+            (map[i] == (unsigned)wide ||
+             (allow_shifted_wide && map[i] == (unsigned)wide + 1u))) lo = i;
         if (map[i] == (unsigned)tele) hi = i;
         if (map[i] * 10u == focal) current = i;
     }
@@ -269,14 +272,31 @@ uint8_t ukiyo_profile_validate(const uint8_t *image, unsigned size)
     } else {
         /* Stage 6A: constant maximum aperture and fixed reported focal. */
         if (tele <= wide || focal < (unsigned)wide * 10u ||
-            focal > (unsigned)tele * 10u || spec[27] != spec[26]) return 0;
+            focal > (unsigned)tele * 10u ||
+            (version == 1u && spec[27] != spec[26])) return 0;
     }
     /* Exact v1 range probe exception; not a runtime mode marker. */
     const uint8_t extended_probe = (tele > 0 && max == 0x0F00u &&
                                     min == 0x1E00u && now == 0x0F00u);
-    const uint8_t mapped_zoom = mapped_zoom_range(wide, tele, focal, max, min, now);
+    const uint8_t mapped_zoom = mapped_zoom_range(wide, tele, focal, max, min, now, version == 2u);
+    uint8_t aperture_nameplate_ok = spec[26] == (extended_probe ? 0x07u : EM_F_BCD(max));
     if (version == 2u && (!mapped_zoom ||
         map_tag != (tele <= 210 ? UKIYO_AZ_STANDARD : UKIYO_AZ_TELEPHOTO))) return 0;
+    if (version == 2u) {
+        /* The AV grid is authoritative for the actual AZ endpoints.
+         * Legacy v2 uses the true minimum and equal virtual nameplate.
+         * New v2 declares wide one millimetre below the actual map. */
+        const uint16_t *map = map_tag == UKIYO_AZ_STANDARD ? ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
+        const unsigned lo = ((max - 0x1000u) * 3u + 128u) / 256u;
+        if (lo >= UKIYO_FOCAL_MAP_SIZE || spec[27] != EM_F_BCD(max)) return 0;
+        if ((unsigned)wide + 1u == map[lo]) {
+            aperture_nameplate_ok = 0u;
+            for (unsigned i = 0; i <= 19u; ++i) {
+                const unsigned f = EM_F_BCD(selector_raw(i));
+                if (spec[26] == f && f <= spec[27]) aperture_nameplate_ok = 1u;
+            }
+        } else if (spec[26] != spec[27]) return 0;
+    }
     if (!extended_probe && !mapped_zoom && (max < 4096u || min > 7168u || now > 5719u)) return 0;
     if (focal < 10u || focal > (tele ? 6000u : 5000u) || focal % 10u ||
         profile_u16(status + 32) != focal ||
@@ -289,7 +309,7 @@ uint8_t ukiyo_profile_validate(const uint8_t *image, unsigned size)
         profile_u16(iris + 8) != now ||
         status[50] != EM_AV_DESC(max) || status[52] != EM_AV_DESC(max) ||
         status[57] != EM_AV_DESC(max) || status[58] != EM_AV_DESC(min) ||
-        spec[26] != (extended_probe ? 0x07u : EM_F_BCD(max)) ||
+        !aperture_nameplate_ok ||
         identity[6] != 1u || identity[8] || identity[9] || identity[11] || identity[12] ||
         spec[13] != UKIYO_MF_08_PL7 || spec[15] != UKIYO_MF_08_PL9 ||
         spec[19] != 0xe1 || spec[91] != UKIYO_MF_08_PL85 ||
@@ -314,10 +334,6 @@ static uint32_t az_candidate_since, az_last_sample;
 static volatile uint8_t az_pending = AZ_INVALID_INDEX;
 static uint8_t az_applied = AZ_INVALID_INDEX;
 static uint32_t az_changes;
-/* Temporary Arsat-only variable maximum aperture experiment. */
-static uint8_t az_variable_max_probe;
-static volatile uint8_t az_manual_phase;
-static uint32_t az_manual_reports;
 
 static uint8_t az_index(uint16_t raw)
 {
@@ -335,10 +351,6 @@ void ukiyo_az_reset_candidate(void)
 void ukiyo_az_observe(uint16_t first, uint16_t second, uint8_t flags, uint32_t ms)
 {
     if (!az_mode) return;
-    /* 6C-25: use the observed preparation phase, not the USB event queue.
-     * Clear on any other valid 0x03 phase, including initialization. */
-    if (az_variable_max_probe && UKIYO_AZ_IRIS_PROBE_VARIANT >= 14)
-        az_manual_phase = (uint8_t)(flags == 0x18u);
     /* First hardware experiment: only the two equal-field, non-init
      * states seen on a6000 in M. Other states cannot select a focal. */
     uint8_t index = az_index(first);
@@ -377,53 +389,6 @@ static void az_put_focal(uint8_t *p, unsigned offset, uint16_t value)
     p[offset + 3u] = EM_HI(value);
 }
 
-/* 6C-13: synthesize a narrower maximum as focal length increases.
- * Fourteen thirds of a stop across 80..200 mm, rounded to the nearest
- * 1/3 EV selector step. Match the experimental f/1..5 nameplate.
- * Keep the three maximum-related descriptor bytes consistent. */
-static void az_apply_variable_max(uint16_t mm)
-{
-    if (!az_variable_max_probe || mm < 80u || mm > 200u) return;
-    unsigned steps = ((unsigned)(mm - 80u) * 14u + 60u) / 120u;
-    if (UKIYO_AZ_IRIS_PROBE_VARIANT == 1) steps = 14u - steps;
-    if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 3) steps = 14u;
-    /* 6C-23: step the live maximum to f/8 beyond the wide endpoint,
-     * leaving the now-confirmed static dial range unchanged. */
-    if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 12 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13 && mm > 80u) steps = 18u;
-    const uint8_t desc = EM_AV_DESC(selector_raw(steps));
-    em_msg_05[50] = desc; /* pl[44] */
-    em_msg_05[52] = desc; /* pl[46], unknown second aperture */
-    em_msg_05[57] = desc; /* pl[51] */
-}
-
-uint8_t ukiyo_az_variable_max_probe(void) { return az_variable_max_probe; }
-uint8_t ukiyo_az_max_descriptor(void) { return em_msg_05[50]; }
-uint16_t ukiyo_az_iris_shift_max(void) { return profile_u16(em_msg_08 + 31u) & 0x0fffu; }
-uint16_t ukiyo_az_wire_av_max(void) { return profile_u16(em_msg_08 + 6u); }
-
-void ukiyo_az_manual_reset(void) { az_manual_phase = 0u; }
-uint8_t ukiyo_az_manual_active(void)
-{
-    if (!az_variable_max_probe || UKIYO_AZ_IRIS_PROBE_VARIANT < 14) return 0u;
-    return UKIYO_AZ_IRIS_PROBE_VARIANT >= 16 ? 1u : az_manual_phase;
-}
-uint32_t ukiyo_az_manual_reports(void) { return az_manual_reports; }
-
-void ukiyo_az_manual_prepare_status(void)
-{
-    if (!az_variable_max_probe || UKIYO_AZ_IRIS_PROBE_VARIANT < 14) return;
-    /* 6C-27: hold the absolute report valid from the first status
-     * onward, to test whether the body latches it before half-press. */
-    const uint8_t active = ukiyo_az_manual_active();
-    /* Absolute manual aperture, separate from the virtual drive value.
-     * Only main context modifies the outgoing status template. */
-    const uint16_t manual_av = UKIYO_AZ_IRIS_PROBE_VARIANT == 17 ? 0x1600u : 0x1455u;
-    em_msg_05[23] = active ? EM_LO(manual_av) : 0u;
-    em_msg_05[24] = active ? EM_HI(manual_av) : 0u;
-    em_msg_05[25] = (uint8_t)((em_msg_05[25] & ~1u) | active);
-    if (active) ++az_manual_reports;
-}
-
 void ukiyo_az_apply_pending(void)
 {
     if (!az_mode) return;
@@ -431,36 +396,18 @@ void ukiyo_az_apply_pending(void)
     if (index == az_applied || index < az_lo || index > az_hi) return;
     const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
         ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
-    /* 6C-18: move the rated-endpoint match to the second selector
-     * position, without changing its index, dwell or 0x06 position. */
-    const uint16_t focal = (uint16_t)((az_variable_max_probe &&
-        UKIYO_AZ_IRIS_PROBE_VARIANT >= 7 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9 && map[index] == 85u ?
-        75u : map[index]) * 10u);
+    const uint16_t focal = (uint16_t)(map[index] * 10u);
     /* Only main context writes frame bytes; em_transmit recomputes the
      * checksum. The ISR cannot tear a pair or modify a transmitting frame. */
     az_put_focal(em_msg_05, 30u, focal);
-    /* 6C-19: isolate the second live focal word. Keep the first word
-     * and both capture pairs identical to the successful variant 7. */
-    if (az_variable_max_probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 8 && map[index] == 85u) {
-        em_msg_05[32] = EM_LO(850u);
-        em_msg_05[33] = EM_HI(850u);
-    }
-    /* 6C-20: complementary split; change only the first live word
-     * relative to variant 7. Both capture pairs stay at 75 mm. */
-    if (az_variable_max_probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 9 && map[index] == 85u) {
-        em_msg_05[30] = EM_LO(850u);
-        em_msg_05[31] = EM_HI(850u);
-    }
     az_put_focal(em_msg_28, 10u, focal);
     az_put_focal(em_msg_35, 10u, focal);
-    az_apply_variable_max(map[index]);
     az_applied = index;
     ++az_changes;
 }
 
 uint8_t ukiyo_az_map(void) { return az_mode; }
 uint16_t ukiyo_az_focal_mm(void) { return (uint16_t)(profile_u16(em_msg_05 + 30) / 10u); }
-uint16_t ukiyo_az_focal_second_mm(void) { return (uint16_t)(profile_u16(em_msg_05 + 32) / 10u); }
 uint16_t ukiyo_az_current_raw(void)
 {
     return az_mode && az_applied != AZ_INVALID_INDEX ? (uint16_t)selector_raw(az_applied) : 0u;
@@ -468,15 +415,11 @@ uint16_t ukiyo_az_current_raw(void)
 uint32_t ukiyo_az_changes(void) { return az_changes; }
 
 /* Experimental normalized mechanical position, not a measured encoder.
- * Derived from the applied map index, never the ISR mailbox. The
- * 6C-18 wire focal override deliberately leaves this position unchanged. */
+ * Derived from the applied (TX-visible) focal, never the ISR mailbox. */
 uint16_t ukiyo_az_zoom_position(void)
 {
     if (!az_mode || az_lo >= az_hi || az_hi >= UKIYO_FOCAL_MAP_SIZE ||
         az_applied < az_lo || az_applied > az_hi) return 0u;
-    /* 6C-16: hold only the experimental Arsat AZ position at the wide
-     * endpoint while retaining the actual accepted focal in 0x05/28/35. */
-    if (az_variable_max_probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 5) return 0u;
     const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
         ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
     const uint32_t span = (uint32_t)map[az_hi] - map[az_lo];
@@ -538,70 +481,12 @@ void ukiyo_profile_apply(void)
      * deliberately remain fixed even when their virtual limits match a map. */
     az_mode = profile_u16(image + 4) == 2u ? (uint8_t)profile_u32(image + 12) : UKIYO_AZ_NONE;
     az_changes = 0u;
-    az_manual_phase = 0u;
-    az_manual_reports = 0u;
-    az_variable_max_probe = 0u;
     ukiyo_az_reset_candidate();
     az_lo = az_hi = az_pending = az_applied = AZ_INVALID_INDEX;
     if (az_mode) {
         az_lo = az_index(profile_u16(em_msg_08 + 6));
         az_hi = az_index(profile_u16(em_msg_08 + 8));
         az_pending = az_applied = az_index(profile_u16(em_msg_05 + 6));
-        az_variable_max_probe = (uint8_t)(az_mode == UKIYO_AZ_STANDARD &&
-            profile_u16(em_msg_08 + 6) == 0x14AAu &&
-            profile_u16(em_msg_08 + 8) == 0x1CAAu &&
-            profile_focal_bcd(em_msg_08 + 22) == 80 &&
-            profile_focal_bcd(em_msg_08 + 24) == 200 &&
-            strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0);
-        if (az_variable_max_probe) {
-            /* 0x08 rated endpoint apertures, BCD, and hypothesized AV
-             * delta in b12_IrisZmFNoShiftMax. Preserve high nibble and
-             * aperture-ring flags. Do not change accepted selector bounds. */
-            em_msg_08[26] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u;
-            em_msg_08[27] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u :
-                (UKIYO_AZ_IRIS_PROBE_VARIANT >= 10 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13 ? 0x28u : 0x50u);
-            /* 6C-24: enable the hypothesized zoom iris shift limit,
-             * using the rated f/1 to f/2.8 AV difference (three stops). */
-            const uint16_t shift = UKIYO_AZ_IRIS_PROBE_VARIANT == 13 ? 0x0300u :
-                ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
-                  UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u :
-                 (uint16_t)(selector_raw(14u) - selector_raw(0u)));
-            em_msg_08[31] = EM_LO(shift);
-            em_msg_08[32] = (uint8_t)((em_msg_08[32] & 0xf0u) | (EM_HI(shift) & 0x0fu));
-            /* 6C-17: shift the rated wide focal endpoint only. All
-             * accepted focal values (80..200 mm) remain inside the range. */
-            if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 6 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9) {
-                em_msg_08[22] = 0x00u;
-                em_msg_08[23] = 0x75u;
-            }
-            /* 6C-22: widen the body-facing init limit only, after the
-             * internal map bounds have already been derived from the BIN.
-             * Keep the live current aperture and descriptor at f/5. */
-            if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13) {
-                em_msg_08[6] = EM_LO(0x1000u);
-                em_msg_08[7] = EM_HI(0x1000u);
-            }
-            /* 6C-25: keep the actual 80..200 mm map and the f/5 dial
-             * limit. The fictitious 79 mm endpoint is never selected.
-             * Variant 15 adds the mechanical aperture ring declaration
-             * without changing the absolute-report timing. */
-            if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14) {
-                em_msg_08[22] = 0x00u;
-                em_msg_08[23] = 0x79u;
-                em_msg_08[26] = 0x45u;
-                em_msg_08[30] |= 0x40u; /* pl[24], manual support */
-                if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 15)
-                    em_msg_08[30] |= 0x20u; /* pl[24], mechanical ring */
-                ukiyo_az_manual_prepare_status();
-            }
-            const uint16_t sum08 = profile_sum(em_msg_08, EM_LEN_08);
-            em_msg_08[EM_LEN_08 - 3u] = EM_LO(sum08);
-            em_msg_08[EM_LEN_08 - 2u] = EM_HI(sum08);
-            az_apply_variable_max((uint16_t)(profile_u16(em_msg_05 + 30) / 10u));
-            const uint16_t sum05 = profile_sum(em_msg_05, EM_LEN_05);
-            em_msg_05[EM_LEN_05 - 3u] = EM_LO(sum05);
-            em_msg_05[EM_LEN_05 - 2u] = EM_HI(sum05);
-        }
     }
     /* These fields belong to the executing firmware, never the profile. */
     em_msg_07[8] = EM_LO(UKIYO_PROTOCOL_U16);

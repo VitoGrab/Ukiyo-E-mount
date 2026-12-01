@@ -50,14 +50,18 @@ def build_profile(p):
         put16(frames[key], offset, mm * 10)
         put16(frames[key], offset + 2, mm * 10)
     spec = frames['08']
-    wide = p['focal_length_min_mm']
+    az = p['focal_length_source'] == 'aperture_zoom'
+    wide = p['focal_length_min_mm'] - int(az)
     tele = p['focal_length_max_mm'] if p['lens_type'] == 'zoom' else 0
     spec[22:26] = bytes((bcd(wide // 100), bcd(wide),
                          bcd(tele // 100), bcd(tele)))
     # BCD nameplate has a one-byte limit; as before, cap at f/9.
-    # AZ uses virtual values until physical aperture reporting is investigated.
-    spec[26] = BCD_APERTURES[min(19, ((maximum - 4096) * 3 + 128) // 256)]
-    spec[27] = spec[26] if tele else 0
+    # AZ separates the synthetic optical nameplate from the exact selector.
+    # Use the same one-third-EV BCD quantization as other profiles.
+    virtual_bcd = BCD_APERTURES[min(19, ((maximum - 4096) * 3 + 128) // 256)]
+    wide_av = min(maximum, av(p['aperture_max_f'])) if az else maximum
+    spec[26] = BCD_APERTURES[min(19, ((wide_av - 4096) * 3 + 128) // 256)]
+    spec[27] = virtual_bcd if tele else 0
     put16(spec, 6, maximum)
     put16(spec, 8, minimum)
     for key in ('05', '1b'):

@@ -557,25 +557,9 @@ void status() {
   Serial.print("APERTURE_EVENTS_DROPPED="); Serial.println(em_aperture_event_dropped());
   Serial.print("AZ_MAP="); Serial.println(ukiyo_az_map());
   Serial.print("AZ_FOCAL_MM="); Serial.println(ukiyo_az_focal_mm());
-  Serial.print("AZ_FOCAL_SECOND_MM="); Serial.println(ukiyo_az_focal_second_mm());
   Serial.print("AZ_RAW=0x"); Serial.println(ukiyo_az_current_raw(), HEX);
   Serial.print("AZ_CHANGES="); Serial.println(ukiyo_az_changes());
   Serial.print("AZ_ZOOM_POSITION=0x"); Serial.println(ukiyo_az_zoom_position(), HEX);
-  Serial.print("AZ_VARIABLE_MAX_PROBE="); Serial.println(ukiyo_az_variable_max_probe());
-  Serial.print("AZ_IRIS_PROBE_VARIANT="); Serial.println(UKIYO_AZ_IRIS_PROBE_VARIANT);
-  Serial.print("AZ_MAX_DESCRIPTOR=0x"); Serial.println(ukiyo_az_max_descriptor(), HEX);
-  Serial.print("AZ_IRIS_SHIFT_MAX=0x"); Serial.println(ukiyo_az_iris_shift_max(), HEX);
-  Serial.print("AZ_WIRE_AV_MAX=0x"); Serial.println(ukiyo_az_wire_av_max(), HEX);
-  Serial.print("AZ_MANUAL_ACTIVE="); Serial.println(ukiyo_az_manual_active());
-  Serial.print("AZ_MANUAL_REPORTS="); Serial.println(ukiyo_az_manual_reports());
-  Serial.print("STATUS05_LEN="); Serial.println(em_status05_len);
-  Serial.print("FIRST_0A_PAYLOAD=");
-  for (unsigned i = 0; i < em_m0a_len && i < EM_M0A_LEN; ++i) {
-    Serial.print(" ");
-    if (em_m0a[i] < 16u) Serial.print("0");
-    Serial.print(em_m0a[i], HEX);
-  }
-  Serial.println();
   Serial.print("BAD_FRAMES="); Serial.println(em_bad_frames);
   Serial.print("RX_SKIPPED_BYTES="); Serial.println(em_rx_skipped);
   Serial.print("REQUEST_DROPPED="); Serial.println(em_req_dropped);

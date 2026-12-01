@@ -29,7 +29,20 @@ The default command generates all supported prime and constant-aperture zoom pro
 | aperture_min_f | Narrowest opening |
 | aperture_now_f | Fixed reported f-number, independent of mechanical aperture |
 
-The physical catalog aperture bounds (f/1–f/64, reference aperture no greater than f/9) are retained. AZ uses virtual selector bounds from the approved maps, with an initial aperture corresponding to its catalog default. The current profiles advertise only their respective map subrange. The v1 firmware validator permits exact mapped combinations beyond the normal aperture limits and retains the previous extended probe for diagnostics. These v1 exceptions never enable runtime switching. New AZ images use explicit v2 metadata. There is no iris control or sensing.
+The physical catalog aperture bounds (f/1–f/64, reference aperture no greater than f/9) are retained. AZ uses virtual selector bounds from the approved maps, with an initial aperture corresponding to its catalog default. The actual selectable range is limited to the respective map subrange. The v1 firmware validator permits exact mapped combinations beyond the normal aperture limits and retains the previous extended probe for diagnostics. These v1 exceptions never enable runtime switching. New AZ images use explicit v2 metadata. There is no iris control or sensing.
+
+## Choosing a manual zoom mode
+
+Both modes are intentional choices for a manual zoom; neither measures or actuates the physical iris or zoom ring.
+
+| Mode | Focal length | Body aperture dial | Capture aperture metadata |
+|---|---|---|---|
+| Default Zoom [DZ] | Fixed at the selected upload-time focal length | Aperture setting | Can be manually matched to the physical aperture ring |
+| Aperture Zoom [AZ] | Selected from the mapped focal values at runtime | Virtual focal-length selector | Follows the virtual body setting, not the physical aperture |
+
+For AZ, keep the body in A or M and match the physical zoom ring to the mapped focal length. The virtual FNumber and aperture-derived metadata must not be interpreted as measured optical values. For DZ, manually match the body aperture and physical ring, and select a suitable focal length before programming. There is no automatic synchronization in either mode. A focal-lock mode is not included.
+
+AZ keeps the physical specification in the catalog and model name, but declares a synthetic minimum focal length one millimetre below the real minimum in 0x08, and a wide rated aperture corresponding to the smaller f-number of the optical maximum and first selector position. The tele rated aperture corresponds to the first selector position. Both use the existing one-third-EV BCD quantization and f/9 nameplate cap. This avoids reaching the declared wide endpoint and preserves the exact static AV map bounds. The synthetic descriptor appears in LensSpec/LensInfo and MinFocalLength; actual current focal fields remain within the physical map. For example, Arsat declares 79–200 mm f/4.5–5 but selects 80–200 mm over f/5–81. The older v2 encoding with real minimum and equal virtual aperture declarations remains loadable; reprogram the newly generated BIN to use the revised declaration. Older firmware may reject the revised v2 images; update firmware before programming them.
 
 ## Binary formats v1 and v2
 
@@ -66,7 +79,7 @@ The Python suite includes a native C loader test when `cc` is available. It cove
 
 ## Remaining work
 
-The Flash region and USB CDC programming are implemented in v0.411; see [Flash layout and programming](PROFILE_FLASH.md). Verify both linker/map configurations, bootloader erase behavior, interrupted writes and cold-start timing; regress native row-local firmware uploads in both environments. The original full-erase upload invalidated the stored profile; BOSSA 1.9 with explicit application offset and row-local erase successfully programmed a changed firmware image while retaining the Hanimex profile. Programming/readback and profile switching have passed on the XIAO/a6000 prototype. Stage 6A zoom support is experimental and hardware acceptance is pending (issue #5).
+The Flash region and USB CDC programming are implemented in v0.411; see [Flash layout and programming](PROFILE_FLASH.md). Verify both linker/map configurations, bootloader erase behavior, interrupted writes and cold-start timing; regress native row-local firmware uploads in both environments. The original full-erase upload invalidated the stored profile; BOSSA 1.9 with explicit application offset and row-local erase successfully programmed a changed firmware image while retaining the Hanimex profile. Programming/readback and profile switching have passed on the XIAO/a6000 prototype. Stage 6A/DZ and the Arsat AZ selector have hardware evidence; the revised AZ descriptor and final Stage 6D regression are pending (issue #5).
 
 ## Hardware evidence (2026-11-27)
 

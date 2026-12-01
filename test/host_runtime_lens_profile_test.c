@@ -38,60 +38,13 @@ static void check(unsigned focal, unsigned id, unsigned maximum,
 }
 
 static void check_az_focal(unsigned mm) {
-    const unsigned probe = ukiyo_az_map() == UKIYO_AZ_STANDARD &&
-        strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0;
-    const unsigned wire_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT >= 7 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9 && mm == 85u) ? 75u : mm;
-    const unsigned second_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 8 && mm == 85u) ? 85u : wire_mm;
-    const unsigned first_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 9 && mm == 85u) ? 85u : wire_mm;
-    const unsigned focal = wire_mm * 10u;
-    assert(ukiyo_az_focal_mm() == first_mm);
-    assert(ukiyo_az_focal_second_mm() == second_mm);
-    assert(u16(em_msg_05 + 30) == first_mm * 10u && u16(em_msg_05 + 32) == second_mm * 10u);
-    assert(ukiyo_az_variable_max_probe() == probe);
-    unsigned expected = (u16(em_msg_08 + 6) - 3840u + 16u) / 32u;
-    if (probe) {
-        /* Independent table of quantized descriptor values, f/1..5. */
-        static const unsigned desc[] = {8u, 11u, 13u, 16u, 19u, 21u, 24u, 27u,
-                                        29u, 32u, 35u, 37u, 40u, 43u, 45u};
-        unsigned step = ((mm - 80u) * 7u + 30u) / 60u;
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 1) step = 14u - step;
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 3) step = 14u;
-        expected = desc[step];
-        /* f/8 = 0x1600 on the AV grid, descriptor 0x38. */
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 12 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13 && mm > 80u) expected = 0x38u;
-        assert(em_msg_08[26] == (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14 ? 0x45u :
-               (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u)));
-        assert(em_msg_08[27] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u :
-               (UKIYO_AZ_IRIS_PROBE_VARIANT >= 10 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13 ? 0x28u : 0x50u)));
-        assert(ukiyo_az_iris_shift_max() ==
-               (UKIYO_AZ_IRIS_PROBE_VARIANT == 13 ? 0x0300u :
-                ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
-                  UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u : 0x04aau)));
-        assert(ukiyo_az_wire_av_max() == ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13) ? 0x1000u : 0x14AAu));
-        assert(em_msg_08[22] == 0x00u);
-        assert(em_msg_08[23] == (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14 ? 0x79u :
-               ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 6 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9) ? 0x75u : 0x80u)));
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14) {
-            assert((em_msg_08[30] & 0x40u) != 0u);
-            assert((em_msg_08[30] & 0x20u) ==
-                   (UKIYO_AZ_IRIS_PROBE_VARIANT >= 15 ? 0x20u : 0u));
-        }
-        assert(em_msg_08[24] == 0x02u && em_msg_08[25] == 0x00u);
-        assert((em_msg_08[32] & 0xf0u) == 0u);
-        unsigned sum08 = 0;
-        for (unsigned i = 1; i < EM_LEN_08 - 3u; ++i) sum08 += em_msg_08[i];
-        assert(u16(em_msg_08 + EM_LEN_08 - 3u) == (sum08 & 65535u));
-    }
-    assert(ukiyo_az_max_descriptor() == expected);
-    assert(em_msg_05[50] == expected && em_msg_05[52] == expected &&
-           em_msg_05[57] == expected);
-    assert(em_msg_05[58] == (u16(em_msg_08 + 8) - 3840u + 16u) / 32u);
+    const unsigned focal = mm * 10u;
+    assert(ukiyo_az_focal_mm() == mm);
+    assert(u16(em_msg_05 + 30) == focal && u16(em_msg_05 + 32) == focal);
     assert(u16(em_msg_28 + 10) == focal && u16(em_msg_28 + 12) == focal);
     assert(u16(em_msg_35 + 10) == focal && u16(em_msg_35 + 12) == focal);
 }
 static void check_zoom_position(unsigned expected) {
-    if (UKIYO_AZ_IRIS_PROBE_VARIANT == 5 && ukiyo_az_variable_max_probe())
-        expected = 0u;
     uint8_t before[EM_LEN_06];
     memcpy(before, em_msg_06, sizeof(before));
     assert(ukiyo_az_zoom_position() == expected);
@@ -139,6 +92,9 @@ int main(int argc, char **argv) {
         const unsigned max_mm = (unsigned)strtoul(argv[8], NULL, 10);
         const unsigned initial_mm = ukiyo_az_focal_mm();
         assert(ukiyo_az_map() == tag && ukiyo_az_current_raw() == lo);
+        const unsigned rated_wide = (em_msg_08[22] >> 4) * 1000u +
+            (em_msg_08[22] & 15u) * 100u + (em_msg_08[23] >> 4) * 10u + (em_msg_08[23] & 15u);
+        assert(rated_wide == initial_mm || rated_wide + 1u == initial_mm);
         assert(ukiyo_az_changes() == 0u);
         check_zoom_position(0u);
         const unsigned mid_position = ((mid_mm - initial_mm) * 16384u +
@@ -189,82 +145,16 @@ int main(int argc, char **argv) {
         ukiyo_az_apply_pending();
         assert(ukiyo_az_changes() == 3u);
         assert(u16(em_msg_05 + 6) == lo && u16(em_msg_1B + 6) == lo);
-        assert(u16(em_msg_08 + 6) == (((UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13) && ukiyo_az_variable_max_probe()) ? 0x1000u : lo) && u16(em_msg_08 + 8) == hi);
-        if ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13) && ukiyo_az_variable_max_probe()) {
-            /* Exact valid grid values below the stored map minimum must
-             * remain rejected, both on live observation and release. */
-            for (unsigned step = 0; step < 14u; ++step) {
-                const uint16_t raw = (uint16_t)(4096u + step * 256u / 3u);
-                stable(raw, 2500u + step * 300u);
-                ukiyo_az_release(raw);
-                ukiyo_az_apply_pending();
-                assert(ukiyo_az_current_raw() == lo && ukiyo_az_changes() == 3u);
-                check_az_focal(initial_mm);
-            }
-        }
+        assert(u16(em_msg_08 + 6) == lo && u16(em_msg_08 + 8) == hi);
         check_zoom_position(0u);
         assert(memcmp(snapshot, em_msg_01, sizeof(snapshot)) == 0);
         ukiyo_profile_apply();
         check_az_focal(initial_mm);
         assert(ukiyo_az_changes() == 0u);
-        if (ukiyo_az_variable_max_probe()) {
-            /* Sweep every Arsat selector step in both directions. */
-            uint8_t before[EM_LEN_05];
-            memcpy(before, em_msg_05, sizeof(before));
-            for (unsigned i = 0; i <= 48u; ++i) {
-                const unsigned step = i <= 24u ? i : 48u - i;
-                ukiyo_az_release((uint16_t)(4096u + (14u + step) * 256u / 3u));
-                ukiyo_az_apply_pending();
-                check_az_focal(80u + step * 5u);
-                check_zoom_position((step * 16384u + 12u) / 24u);
-                for (unsigned j = 0; j < sizeof(before); ++j)
-                    if (j != 50u && j != 52u && j != 57u && (j < 30u || j > 33u))
-                        assert(em_msg_05[j] == before[j]);
-            }
-        }
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 15 && ukiyo_az_variable_max_probe()) {
-            assert(!ukiyo_az_manual_active() && ukiyo_az_manual_reports() == 0u);
-            ukiyo_az_manual_prepare_status();
-            assert(u16(em_msg_05 + 23) == 0u && !(em_msg_05[25] & 1u));
-            ukiyo_az_observe(lo, lo, 0x18u, 6000u);
-            assert(ukiyo_az_manual_active());
-            assert(u16(em_msg_05 + 23) == 0u); /* ISR leaves TX alone */
-            ukiyo_az_manual_prepare_status();
-            assert(u16(em_msg_05 + 23) == 0x1455u && (em_msg_05[25] & 1u));
-            assert(ukiyo_az_manual_reports() == 1u);
-            assert(u16(em_msg_05 + 6) == lo && u16(em_msg_1B + 6) == lo);
-            ukiyo_az_observe(lo, lo, 0x1Cu, 6040u);
-            ukiyo_az_manual_prepare_status();
-            assert(!ukiyo_az_manual_active() && u16(em_msg_05 + 23) == 0u && !(em_msg_05[25] & 1u));
-            ukiyo_az_observe(lo, lo, 0x18u, 6080u);
-            ukiyo_az_manual_reset();
-            ukiyo_az_manual_prepare_status();
-            assert(!ukiyo_az_manual_active() && !(em_msg_05[25] & 1u));
-            check_az_focal(initial_mm);
-        }
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 16 && ukiyo_az_variable_max_probe()) {
-            const unsigned manual_av = UKIYO_AZ_IRIS_PROBE_VARIANT == 17 ? 0x1600u : 0x1455u;
-            assert(ukiyo_az_manual_active());
-            assert(u16(em_msg_05 + 23) == manual_av && (em_msg_05[25] & 1u));
-            const unsigned reports = ukiyo_az_manual_reports();
-            static const uint8_t phases[] = {0x94u, 0x1Cu, 0x18u, 0x1Cu};
-            for (unsigned i = 0; i < sizeof(phases); ++i) {
-                ukiyo_az_observe(lo, lo, phases[i], 6000u + 40u * i);
-                ukiyo_az_manual_prepare_status();
-                assert(ukiyo_az_manual_active());
-                assert(u16(em_msg_05 + 23) == manual_av && (em_msg_05[25] & 1u));
-            }
-            ukiyo_az_manual_reset();
-            ukiyo_az_manual_prepare_status();
-            assert(ukiyo_az_manual_active() && ukiyo_az_manual_reports() == reports + 5u);
-            assert(u16(em_msg_05 + 6) == lo && u16(em_msg_1B + 6) == lo);
-            check_az_focal(initial_mm);
-        }
         read_image("profiles/helios-44m-4.bin", image);
         assert(ukiyo_profile_stage(image, sizeof(image)));
         ukiyo_profile_apply();
         assert(ukiyo_az_map() == UKIYO_AZ_NONE);
-        assert(!ukiyo_az_manual_active());
         stable(hi, 1000u);
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
@@ -305,12 +195,12 @@ int main(int argc, char **argv) {
         assert(ukiyo_profile_validate(image, sizeof(image)));
         assert(ukiyo_profile_stage(image, sizeof(image)));
         ukiyo_profile_apply();
-        assert(u16(em_msg_08 + 6) == ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13) ? 0x1000u : 0x14AAu) && u16(em_msg_08 + 8) == 0x1CAAu);
-        /* Stored BIN still validates with equal endpoints; runtime probe
-         * intentionally overrides those fields after loading. */
+        assert(u16(em_msg_08 + 6) == 0x14AAu && u16(em_msg_08 + 8) == 0x1CAAu);
+        assert(em_msg_08[22] == 0x00u && em_msg_08[23] == 0x79u);
+        assert(em_msg_08[26] == 0x45u && em_msg_08[27] == 0x50u);
         assert(u16(em_msg_05 + 6) == 0x14AAu && u16(em_msg_1B + 6) == 0x14AAu);
-        check_az_focal(80u);
-        assert(em_msg_05[58] == 109u);
+        assert(em_msg_05[50] == 45u && em_msg_05[52] == 45u &&
+               em_msg_05[57] == 45u && em_msg_05[58] == 109u);
         assert(u16(em_msg_05 + 30) == 800u && u16(em_msg_28 + 10) == 800u &&
                u16(em_msg_35 + 10) == 800u);
         assert(strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0);

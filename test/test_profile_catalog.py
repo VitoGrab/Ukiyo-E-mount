@@ -42,7 +42,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<H', build_profile(default), 4)[0], 1)
         spec = 16 + 148
         self.assertEqual(struct.unpack_from('<HH', image, spec + 6), (0x14AA, 0x1CAA))
-        self.assertEqual(image[spec + 22:spec + 28], bytes.fromhex('00 80 02 00 50 50'))
+        self.assertEqual(image[spec + 22:spec + 28], bytes.fromhex('00 79 02 00 45 50'))
         self.assertEqual(struct.unpack_from('<HH', image, 16 + 30), (800, 800))
         self.assertEqual(struct.unpack_from('<HH', image, 16 + 6), (0x14AA, 0x14AA))
         self.assertEqual([image[16 + i] for i in (50, 52, 57, 58)], [45, 45, 45, 109])
@@ -62,8 +62,8 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(len(defaults), 4)
         self.assertTrue(all(p['lens_model'].endswith('[DZ]') for p in defaults))
         for key, limits, focal, bcd in (
-            ('sigma-21-35-3-5-4-2-aperture-test', (0x1055, 0x1200), 210, '00 21 00 35 11 11'),
-            ('asahi-smc-takumar-135-600-6-7-aperture-test', (0x14AA, 0x1D00), 1350, '01 35 06 00 50 50'),
+            ('sigma-21-35-3-5-4-2-aperture-test', (0x1055, 0x1200), 210, '00 20 00 35 11 11'),
+            ('asahi-smc-takumar-135-600-6-7-aperture-test', (0x14AA, 0x1D00), 1350, '01 34 06 00 50 50'),
         ):
             with self.subTest(profile=key):
                 p = catalog[key]

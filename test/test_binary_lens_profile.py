@@ -69,7 +69,10 @@ class BinaryProfileTests(unittest.TestCase):
             for name, offset, value in (
                 ('probe-wrong-low', 16 + 148 + 6, 1),
                 ('probe-wrong-high', 16 + 148 + 8, 0xAB),
-                ('probe-wrong-nameplate', 16 + 148 + 26, 0x10),
+                ('probe-invalid-nameplate', 16 + 148 + 26, 0x4a),
+                ('probe-wide-narrower-than-tele', 16 + 148 + 26, 0x56),
+                ('probe-wrong-tele-nameplate', 16 + 148 + 27, 0x45),
+                ('probe-wrong-wide-endpoint', 16 + 148 + 23, 0x78),
                 ('probe-wrong-desc', 16 + 50, 1),
             ):
                 invalid = bytearray(probe.read_bytes())
@@ -94,7 +97,18 @@ class BinaryProfileTests(unittest.TestCase):
             path = tmp / 'map-crc.bin'
             path.write_bytes(invalid)
             paths.append(str(path))
+            # Reconstruct the previous v2 image, then the legacy v1 probe.
             legacy = bytearray(probe.read_bytes())
+            start, length = 164, 210
+            legacy[start + 23] = 0x80
+            legacy[start + 26] = 0x50
+            struct.pack_into('<H', legacy, start + length - 3,
+                             sum(legacy[start + 1:start + length - 3]) & 0xffff)
+            struct.pack_into('<I', legacy, 8, zlib.crc32(legacy[12:]))
+            path = tmp / 'previous-v2.bin'
+            path.write_bytes(legacy)
+            subprocess.run([str(exe), '--az', str(path),
+                            *map(str, (1, 0x14AA, 0x1CAA, 0x1855, 135, 200))], cwd=ROOT, check=True)
             struct.pack_into('<H', legacy, 4, 1)
             struct.pack_into('<I', legacy, 12, 0)
             struct.pack_into('<I', legacy, 8, zlib.crc32(legacy[16:]))
@@ -108,28 +122,6 @@ class BinaryProfileTests(unittest.TestCase):
             ):
                 path = CONFIG.parent / (key + '.bin')
                 subprocess.run([str(exe), '--az', str(path), *map(str, (tag, low, high, mid, mid_mm, max_mm))], cwd=ROOT, check=True)
-            # Each 6C-14 through 6C-28 firmware variant gets the same AZ sweep.
-            for variant in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17):
-                variant_exe = tmp / f'test-iris-{variant}'
-                subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra',
-                                '-Iinclude', '-Iinclude/emount',
-                                f'-DUKIYO_AZ_IRIS_PROBE_VARIANT={variant}',
-                                'src/emount/emount_packets.c',
-                                'test/host_runtime_lens_profile_test.c',
-                                '-o', str(variant_exe)], cwd=ROOT, check=True)
-                subprocess.run([str(variant_exe), '--aperture-probe', str(probe)], cwd=ROOT, check=True)
-                subprocess.run([str(variant_exe), '--az', str(probe),
-                                *map(str, (1, 0x14AA, 0x1CAA, 0x1855, 135, 200))],
-                               cwd=ROOT, check=True)
-                if variant in (5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17):
-                    # Confirm the experimental overrides are restricted to Arsat AZ.
-                    for key, args in (
-                        ('sigma-21-35-3-5-4-2-aperture-test', (1, 0x1055, 0x1200, 0x1100, 25, 35)),
-                        ('asahi-smc-takumar-135-600-6-7-aperture-test', (2, 0x14AA, 0x1D00, 0x18AA, 280, 600)),
-                    ):
-                        subprocess.run([str(variant_exe), '--az', str(CONFIG.parent / (key + '.bin')),
-                                        *map(str, args)], cwd=ROOT, check=True)
-                subprocess.run([str(variant_exe), '--legacy-az', str(legacy)], cwd=ROOT, check=True)
             arsat = catalog['arsat-m-80-200-4-5']
             for mm in (80, 135, 200):
                 zoom = build_profile(dict(arsat, focal_length_default_mm=mm))
