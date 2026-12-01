@@ -57,13 +57,15 @@ static void check_az_focal(unsigned mm) {
         if (UKIYO_AZ_IRIS_PROBE_VARIANT == 1) step = 14u - step;
         if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 3) step = 14u;
         expected = desc[step];
+        /* f/8 = 0x1600 on the AV grid, descriptor 0x38. */
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 12 && mm > 80u) expected = 0x38u;
         assert(em_msg_08[26] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u));
         assert(em_msg_08[27] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u :
                (UKIYO_AZ_IRIS_PROBE_VARIANT >= 10 ? 0x28u : 0x50u)));
         assert(ukiyo_az_iris_shift_max() ==
                ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
                  UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u : 0x04aau));
-        assert(ukiyo_az_wire_av_max() == (UKIYO_AZ_IRIS_PROBE_VARIANT == 11 ? 0x1000u : 0x14AAu));
+        assert(ukiyo_az_wire_av_max() == (UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 ? 0x1000u : 0x14AAu));
         assert(em_msg_08[22] == 0x00u);
         assert(em_msg_08[23] == ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 6 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9) ? 0x75u : 0x80u));
         assert(em_msg_08[24] == 0x02u && em_msg_08[25] == 0x00u);
@@ -179,8 +181,8 @@ int main(int argc, char **argv) {
         ukiyo_az_apply_pending();
         assert(ukiyo_az_changes() == 3u);
         assert(u16(em_msg_05 + 6) == lo && u16(em_msg_1B + 6) == lo);
-        assert(u16(em_msg_08 + 6) == ((UKIYO_AZ_IRIS_PROBE_VARIANT == 11 && ukiyo_az_variable_max_probe()) ? 0x1000u : lo) && u16(em_msg_08 + 8) == hi);
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 11 && ukiyo_az_variable_max_probe()) {
+        assert(u16(em_msg_08 + 6) == ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 && ukiyo_az_variable_max_probe()) ? 0x1000u : lo) && u16(em_msg_08 + 8) == hi);
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 && ukiyo_az_variable_max_probe()) {
             /* Exact valid grid values below the stored map minimum must
              * remain rejected, both on live observation and release. */
             for (unsigned step = 0; step < 14u; ++step) {
@@ -256,7 +258,7 @@ int main(int argc, char **argv) {
         assert(ukiyo_profile_validate(image, sizeof(image)));
         assert(ukiyo_profile_stage(image, sizeof(image)));
         ukiyo_profile_apply();
-        assert(u16(em_msg_08 + 6) == (UKIYO_AZ_IRIS_PROBE_VARIANT == 11 ? 0x1000u : 0x14AAu) && u16(em_msg_08 + 8) == 0x1CAAu);
+        assert(u16(em_msg_08 + 6) == (UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 ? 0x1000u : 0x14AAu) && u16(em_msg_08 + 8) == 0x1CAAu);
         /* Stored BIN still validates with equal endpoints; runtime probe
          * intentionally overrides those fields after loading. */
         assert(u16(em_msg_05 + 6) == 0x14AAu && u16(em_msg_1B + 6) == 0x14AAu);

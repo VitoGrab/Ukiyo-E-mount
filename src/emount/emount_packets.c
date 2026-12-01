@@ -381,6 +381,9 @@ static void az_apply_variable_max(uint16_t mm)
     unsigned steps = ((unsigned)(mm - 80u) * 14u + 60u) / 120u;
     if (UKIYO_AZ_IRIS_PROBE_VARIANT == 1) steps = 14u - steps;
     if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 3) steps = 14u;
+    /* 6C-23: step the live maximum to f/8 beyond the wide endpoint,
+     * leaving the now-confirmed static dial range unchanged. */
+    if (UKIYO_AZ_IRIS_PROBE_VARIANT == 12 && mm > 80u) steps = 18u;
     const uint8_t desc = EM_AV_DESC(selector_raw(steps));
     em_msg_05[50] = desc; /* pl[44] */
     em_msg_05[52] = desc; /* pl[46], unknown second aperture */
@@ -540,7 +543,7 @@ void ukiyo_profile_apply(void)
             /* 6C-22: widen the body-facing init limit only, after the
              * internal map bounds have already been derived from the BIN.
              * Keep the live current aperture and descriptor at f/5. */
-            if (UKIYO_AZ_IRIS_PROBE_VARIANT == 11) {
+            if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 11) {
                 em_msg_08[6] = EM_LO(0x1000u);
                 em_msg_08[7] = EM_HI(0x1000u);
             }
