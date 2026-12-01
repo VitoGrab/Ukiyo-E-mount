@@ -41,16 +41,18 @@ uint32_t ukiyo_az_changes(void);
  * 7=as 6, but second selector position reports 75 mm (6C-18),
  * 8=as 7, but second live focal word remains 85 mm (6C-19),
  * 9=as 7, but first live focal word remains 85 mm (6C-20),
- * 10=as 4, with rated tele aperture f/2.8 (6C-21). */
+ * 10=as 4, with rated tele aperture f/2.8 (6C-21),
+ * 11=as 10, with initial wire AV maximum f/1 (6C-22). */
 #ifndef UKIYO_AZ_IRIS_PROBE_VARIANT
 #define UKIYO_AZ_IRIS_PROBE_VARIANT 0
 #endif
-#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 10
+#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 11
 #error "Invalid AZ iris probe variant"
 #endif
 uint8_t ukiyo_az_variable_max_probe(void);
 uint8_t ukiyo_az_max_descriptor(void);
 uint16_t ukiyo_az_iris_shift_max(void);
+uint16_t ukiyo_az_wire_av_max(void);
 /* Experimental AZ-only 0x06 fields; main context, after MF override. */
 uint16_t ukiyo_az_zoom_position(void);
 void ukiyo_az_apply_zoom_position(void);

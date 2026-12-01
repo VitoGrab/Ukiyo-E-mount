@@ -565,6 +565,7 @@ void status() {
   Serial.print("AZ_IRIS_PROBE_VARIANT="); Serial.println(UKIYO_AZ_IRIS_PROBE_VARIANT);
   Serial.print("AZ_MAX_DESCRIPTOR=0x"); Serial.println(ukiyo_az_max_descriptor(), HEX);
   Serial.print("AZ_IRIS_SHIFT_MAX=0x"); Serial.println(ukiyo_az_iris_shift_max(), HEX);
+  Serial.print("AZ_WIRE_AV_MAX=0x"); Serial.println(ukiyo_az_wire_av_max(), HEX);
   Serial.print("BAD_FRAMES="); Serial.println(em_bad_frames);
   Serial.print("RX_SKIPPED_BYTES="); Serial.println(em_rx_skipped);
   Serial.print("REQUEST_DROPPED="); Serial.println(em_req_dropped);

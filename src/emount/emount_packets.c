@@ -390,6 +390,7 @@ static void az_apply_variable_max(uint16_t mm)
 uint8_t ukiyo_az_variable_max_probe(void) { return az_variable_max_probe; }
 uint8_t ukiyo_az_max_descriptor(void) { return em_msg_05[50]; }
 uint16_t ukiyo_az_iris_shift_max(void) { return profile_u16(em_msg_08 + 31u) & 0x0fffu; }
+uint16_t ukiyo_az_wire_av_max(void) { return profile_u16(em_msg_08 + 6u); }
 
 void ukiyo_az_apply_pending(void)
 {
@@ -524,7 +525,7 @@ void ukiyo_profile_apply(void)
              * aperture-ring flags. Do not change accepted selector bounds. */
             em_msg_08[26] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u;
             em_msg_08[27] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u :
-                (UKIYO_AZ_IRIS_PROBE_VARIANT == 10 ? 0x28u : 0x50u);
+                (UKIYO_AZ_IRIS_PROBE_VARIANT >= 10 ? 0x28u : 0x50u);
             const uint16_t shift = (UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
                                     UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u :
                 (uint16_t)(selector_raw(14u) - selector_raw(0u));
@@ -535,6 +536,13 @@ void ukiyo_profile_apply(void)
             if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 6 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9) {
                 em_msg_08[22] = 0x00u;
                 em_msg_08[23] = 0x75u;
+            }
+            /* 6C-22: widen the body-facing init limit only, after the
+             * internal map bounds have already been derived from the BIN.
+             * Keep the live current aperture and descriptor at f/5. */
+            if (UKIYO_AZ_IRIS_PROBE_VARIANT == 11) {
+                em_msg_08[6] = EM_LO(0x1000u);
+                em_msg_08[7] = EM_HI(0x1000u);
             }
             const uint16_t sum08 = profile_sum(em_msg_08, EM_LEN_08);
             em_msg_08[EM_LEN_08 - 3u] = EM_LO(sum08);
