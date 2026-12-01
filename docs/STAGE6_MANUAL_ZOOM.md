@@ -295,6 +295,45 @@ Compile-time variants (same Arsat AZ BIN, no other profile changes):
 
 Each test requires a cold session. Observe lowest selectable f-number at 80, 85, 110, 140, 195, 200 mm and after returning to wide. Values below f/5 remain outside the Arsat AZ selector map; to reach 200 mm from an expanded range, select f/81, then test whether the lower limit persists as focal selection changes. Do not interpret scrolling the same dial through intermediate positions as a fixed-focal limit measurement. Record any clamping or automatic selector change, focal overlay, status variant/descriptor/shift, and representative EXIF. Distinguish a persistent wide-end range from initialization-only behavior by returning to 80 mm without restarting. Test A reverses both endpoint declaration and live curve; B and C each change only one component relative to reference. No manual aperture switching yet. Keep experimental firmware out of a production release pending results.
 
+### 6C-14 hardware results — 2026-12-01
+
+Sony a6000, Arsat AZ, v0.5.2, isolation builds from `36a1e75854a112f3ed626c78752a35c82c294ea2`.
+
+| Variant | 0x08 wide/tele | Iris shift | 0x05 maximum descriptor | Observed aperture range expansion |
+|---|---|---|---|---|
+| 0 | f/1–5 | 0x4AA | Dynamic f/1 to f/5 | Wide end (80 mm) only |
+| A | f/5–1 | 0x4AA | Dynamic f/5 to f/1 | None observed |
+| B | f/1–5 | 0x000 | Dynamic f/1 to f/5 | Wide end (80 mm) only |
+| C | f/1–5 | 0x4AA | Constant f/5 | Wide end (80 mm) only |
+
+In variant 0, the body aperture indication remained f/5 at the wide-end boundary while the selector jumped to f/1. Intermediate values between f/1 and f/5 could not be traversed independently: dial movement changed the accepted focal length and the lower limit returned to f/5. The supplied 0x03 sweep contains settled live values 0x14AA–0x1CAA and intermediate drive values. Final status confirmed variant 0, 80 mm, AZ_RAW=0x14AA, AZ_MAX_DESCRIPTOR=0x08, AZ_IRIS_SHIFT_MAX=0x4AA, AZ_CHANGES=30 and one successful short wake. APERTURE_EVENTS_DROPPED=2259, BAD_FRAMES=34, UART_ERRORS=0 and REQUEST_DROPPED=0.
+
+Variant A completed sweeps in both directions, including 80 and 200 mm, with no observed expansion at either end. Final status confirmed variant 1, 200 mm, AZ_RAW=0x1CAA, AZ_MAX_DESCRIPTOR=0x08 and AZ_IRIS_SHIFT_MAX=0x4AA. APERTURE_EVENTS_DROPPED=0, BAD_FRAMES=2, UART_ERRORS=0 and REQUEST_DROPPED=0. Following 0x16, confirmed LOGIC_VCC loss returned the emulator to ARMED; this is not evidence of a successful protocol wake. The negative result does not establish a general body limitation against reverse aperture curves.
+
+Variant B retained wide-end expansion despite AZ_IRIS_SHIFT_MAX=0. Status confirmed variant 2, 80 mm, AZ_RAW=0x14AA, AZ_MAX_DESCRIPTOR=0x08 and AZ_ZOOM_POSITION=0. A sweep reached 200 mm and returned to 80 mm. A supplied exposure log shows live 0x03=0x14AA before and after the capture sequence (0x35 and 0x19); no corresponding 0x1B event is present in the excerpt. APERTURE_EVENTS_DROPPED remained at 1452 across the later status snapshots, including the exposure; BAD_FRAMES increased from 11 to 27 over the observed interval, UART_ERRORS and REQUEST_DROPPED remained zero. Final state was SUSPENDED after acknowledged 0x16.
+
+Variant B EXIF excerpt:
+
+| Field | Value |
+|---|---|
+| FNumber / MaxApertureValue | f/1 / f/1 |
+| SonyMaxApertureValue | f/5 |
+| LensSpec / LensInfo | E 80-200mm F1-5 / 80-200mm f/1-5 |
+| LensModel | ARSAT M 80-200mm f4.5 [AZ] |
+| FocalLength (EXIF and Sony) | 80 mm |
+| LensZoomPosition | 0% |
+| FocusMode | Manual |
+
+The recorded f/1 differs from the accepted AZ selector raw value and observed live aperture drive of f/5. This demonstrates that these values need not agree; the exact body-side calculation and capture protocol path remain unknown. No physical iris measurement is implied. The original image was not independently inspected.
+
+Variant C retained expansion only at 80 mm, based on the hardware observation; no serial status, capture log or EXIF excerpt was supplied for this variant.
+
+### 6C-14 interpretation and next hypothesis
+
+Neither a nonzero iris shift field nor a changing live maximum descriptor is individually necessary for the observed wide-end expansion. These tests do not establish that both can be removed simultaneously without changing the result. The rated wide/tele aperture declaration in 0x08 pl[20..21], potentially combined with focal or zoom-position information, is the leading candidate. Variant A changes two factors relative to variant 0 and cannot isolate the endpoint direction alone.
+
+A possible next controlled experiment is to hold the 0x05 maximum descriptor at f/5 and the iris shift at zero, compare variable and equal 0x08 endpoint declarations while leaving the selector mapping unchanged, and then vary reported zoom position independently of focal length if the declaration-only comparison reproduces the effect. Each condition should be isolated from unrelated protocol changes. Capture EXIF and 0x03/0x1B evidence at settled positions, distinguish displayed/recorded aperture from actual drive values, and record diagnostic loss counters. No new firmware experiment or production acceptance is included in this documentation update.
+
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.
