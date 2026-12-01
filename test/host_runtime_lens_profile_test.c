@@ -51,13 +51,13 @@ static void check_az_focal(unsigned mm) {
                                         29u, 32u, 35u, 37u, 40u, 43u, 45u};
         unsigned step = ((mm - 80u) * 7u + 30u) / 60u;
         if (UKIYO_AZ_IRIS_PROBE_VARIANT == 1) step = 14u - step;
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 3 || UKIYO_AZ_IRIS_PROBE_VARIANT == 4) step = 14u;
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 3) step = 14u;
         expected = desc[step];
         assert(em_msg_08[26] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u));
         assert(em_msg_08[27] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u : 0x50u));
         assert(ukiyo_az_iris_shift_max() ==
                ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
-                 UKIYO_AZ_IRIS_PROBE_VARIANT == 4) ? 0u : 0x04aau));
+                 UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u : 0x04aau));
         assert((em_msg_08[32] & 0xf0u) == 0u);
         unsigned sum08 = 0;
         for (unsigned i = 1; i < EM_LEN_08 - 3u; ++i) sum08 += em_msg_08[i];
@@ -71,6 +71,8 @@ static void check_az_focal(unsigned mm) {
     assert(u16(em_msg_35 + 10) == focal && u16(em_msg_35 + 12) == focal);
 }
 static void check_zoom_position(unsigned expected) {
+    if (UKIYO_AZ_IRIS_PROBE_VARIANT == 5 && ukiyo_az_variable_max_probe())
+        expected = 0u;
     uint8_t before[EM_LEN_06];
     memcpy(before, em_msg_06, sizeof(before));
     assert(ukiyo_az_zoom_position() == expected);
@@ -183,6 +185,7 @@ int main(int argc, char **argv) {
                 ukiyo_az_release((uint16_t)(4096u + (14u + step) * 256u / 3u));
                 ukiyo_az_apply_pending();
                 check_az_focal(80u + step * 5u);
+                check_zoom_position((step * 16384u + 12u) / 24u);
                 for (unsigned j = 0; j < sizeof(before); ++j)
                     if (j != 50u && j != 52u && j != 57u && (j < 30u || j > 33u))
                         assert(em_msg_05[j] == before[j]);

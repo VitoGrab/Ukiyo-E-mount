@@ -380,7 +380,7 @@ static void az_apply_variable_max(uint16_t mm)
     if (!az_variable_max_probe || mm < 80u || mm > 200u) return;
     unsigned steps = ((unsigned)(mm - 80u) * 14u + 60u) / 120u;
     if (UKIYO_AZ_IRIS_PROBE_VARIANT == 1) steps = 14u - steps;
-    if (UKIYO_AZ_IRIS_PROBE_VARIANT == 3 || UKIYO_AZ_IRIS_PROBE_VARIANT == 4) steps = 14u;
+    if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 3) steps = 14u;
     const uint8_t desc = EM_AV_DESC(selector_raw(steps));
     em_msg_05[50] = desc; /* pl[44] */
     em_msg_05[52] = desc; /* pl[46], unknown second aperture */
@@ -423,6 +423,9 @@ uint16_t ukiyo_az_zoom_position(void)
 {
     if (!az_mode || az_lo >= az_hi || az_hi >= UKIYO_FOCAL_MAP_SIZE ||
         az_applied < az_lo || az_applied > az_hi) return 0u;
+    /* 6C-16: hold only the experimental Arsat AZ position at the wide
+     * endpoint while retaining the actual accepted focal in 0x05/28/35. */
+    if (az_variable_max_probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 5) return 0u;
     const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
         ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
     const uint32_t span = (uint32_t)map[az_hi] - map[az_lo];
@@ -504,7 +507,7 @@ void ukiyo_profile_apply(void)
             em_msg_08[26] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u;
             em_msg_08[27] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u : 0x50u;
             const uint16_t shift = (UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
-                                    UKIYO_AZ_IRIS_PROBE_VARIANT == 4) ? 0u :
+                                    UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u :
                 (uint16_t)(selector_raw(14u) - selector_raw(0u));
             em_msg_08[31] = EM_LO(shift);
             em_msg_08[32] = (uint8_t)((em_msg_08[32] & 0xf0u) | (EM_HI(shift) & 0x0fu));

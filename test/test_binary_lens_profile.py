@@ -108,8 +108,8 @@ class BinaryProfileTests(unittest.TestCase):
             ):
                 path = CONFIG.parent / (key + '.bin')
                 subprocess.run([str(exe), '--az', str(path), *map(str, (tag, low, high, mid, mid_mm, max_mm))], cwd=ROOT, check=True)
-            # Each 6C-14/15 firmware variant gets the same AZ sweep.
-            for variant in (1, 2, 3, 4):
+            # Each 6C-14/15/16 firmware variant gets the same AZ sweep.
+            for variant in (1, 2, 3, 4, 5):
                 variant_exe = tmp / f'test-iris-{variant}'
                 subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra',
                                 '-Iinclude', '-Iinclude/emount',
@@ -121,6 +121,14 @@ class BinaryProfileTests(unittest.TestCase):
                 subprocess.run([str(variant_exe), '--az', str(probe),
                                 *map(str, (1, 0x14AA, 0x1CAA, 0x1855, 135, 200))],
                                cwd=ROOT, check=True)
+                if variant == 5:
+                    # Confirm the fixed position is restricted to Arsat AZ.
+                    for key, args in (
+                        ('sigma-21-35-3-5-4-2-aperture-test', (1, 0x1055, 0x1200, 0x1100, 25, 35)),
+                        ('asahi-smc-takumar-135-600-6-7-aperture-test', (2, 0x14AA, 0x1D00, 0x18AA, 280, 600)),
+                    ):
+                        subprocess.run([str(variant_exe), '--az', str(CONFIG.parent / (key + '.bin')),
+                                        *map(str, args)], cwd=ROOT, check=True)
                 subprocess.run([str(variant_exe), '--legacy-az', str(legacy)], cwd=ROOT, check=True)
             arsat = catalog['arsat-m-80-200-4-5']
             for mm in (80, 135, 200):

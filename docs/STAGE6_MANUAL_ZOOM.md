@@ -358,6 +358,22 @@ After a cold start with the existing Arsat AZ profile, verify AZ_IRIS_PROBE_VARI
 
 The new host assertions cover the combined variant and the existing sweep; build and hardware results are pending.
 
+### 6C-15 hardware result — 2026-12-01
+
+Combined isolation variant 4 (`11e527dfc3bb9d9a90db70b6d062ff18ef8e3701`) reproduced wide-end expansion only at 80 mm. Both status snapshots confirm variant 4, AZ_MAX_DESCRIPTOR=0x2D and AZ_IRIS_SHIFT_MAX=0. Following successful cold initialization, live 0x03=0x1000 with equal fields and flags 0x1C was observed at t=25786 ms. The raw drive then rose in increments, predominantly 0x20, to 0x14AA at t=27127 ms. This establishes that sub-f/5 aperture drive values can occur during initialization, not that they are independent dial positions. AZ continued to use its original f/5–81 mapping. A sweep reached 200 mm and returned to 80 mm, followed by changes between 80 and 85 mm.
+
+Two exposure sequences at 80 mm show 0x03 live=0x14AA without a logged 0x1B; the 85 mm exposure shows live=0x1500 and A1B raw=0x1500. No new EXIF excerpt was supplied. Final running status: AZ_CHANGES=15, APERTURE_EVENTS_DROPPED=0, BAD_FRAMES=7, UART_ERRORS=0, REQUEST_DROPPED=0. The first attempt was FAULT with detected LOGIC_VCC but no UART bytes, CS or VD edges; after a supply transition/rearm a cold handshake succeeded. No cause of the initial fault was isolated. No short wake was exercised in this log.
+
+The dynamic maximum descriptor and nonzero iris shift are not jointly required for the observed expansion. The rated endpoint declaration and reported zoom state remain candidates. A position-isolation experiment is selected next to separate focal and position effects; an equal-endpoint control remains available as a separate subsequent experiment.
+
+### 6C-16 fixed wide-end zoom position probe (v0.5.2)
+
+Variant 5 retains variant 4 aperture declarations and selector behavior exactly. For the existing Arsat AZ probe only, report a fixed wide-end zoom position in both linked 0x06 fields: payload[4..5]=0x1000 and payload[11..12]=0x0000. AZ_ZOOM_POSITION reports the transmitted position (zero throughout this experiment). Actual accepted focal and the 0x05, 0x28 and 0x35 focal fields continue to follow the selector. No changes to the selector bounds, 0x08 rated endpoints f/1–5, zero shift, constant f/5 maximum descriptors, capture aperture or profile BINs. The deliberately inconsistent focal/position combination is diagnostic only; the EXIF zoom-position tag may no longer correspond to focal length. Prime, DZ, other AZ profiles and the preceding Production configuration remain unchanged.
+
+Build standard Debug (`seeed_xiao`) and use the same stored Arsat AZ profile. After a cold session, test settled 80, 85, 110, 140 and 200 mm, then return to 80 mm. At each position, record the actual accepted focal, AZ_ZOOM_POSITION=0, and whether the aperture selector or maximum aperture changes. Compare representative JPEG FNumber, MaxApertureValue, SonyMaxApertureValue, focal length and LensZoomPosition; observe capture 0x1B and diagnostic loss. If f/1 expansion follows the fixed reported wide position at non-wide focal lengths, the position-field pair is implicated. If the expansion remains restricted to 80 mm, the pair alone is insufficient and focal/endpoint state or another field may contribute. If behavior changes more broadly, record clamping and restore the preceding working probe rather than interpret the inconsistent state as valid production behavior.
+
+Host assertions cover the full Arsat sweep and other AZ profiles with variant 5; compilation and hardware verification are pending.
+
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.
