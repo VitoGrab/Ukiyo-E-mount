@@ -242,16 +242,17 @@ int main(int argc, char **argv) {
             assert(!ukiyo_az_manual_active() && !(em_msg_05[25] & 1u));
             check_az_focal(initial_mm);
         }
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 16 && ukiyo_az_variable_max_probe()) {
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 16 && ukiyo_az_variable_max_probe()) {
+            const unsigned manual_av = UKIYO_AZ_IRIS_PROBE_VARIANT == 17 ? 0x1600u : 0x1455u;
             assert(ukiyo_az_manual_active());
-            assert(u16(em_msg_05 + 23) == 0x1455u && (em_msg_05[25] & 1u));
+            assert(u16(em_msg_05 + 23) == manual_av && (em_msg_05[25] & 1u));
             const unsigned reports = ukiyo_az_manual_reports();
             static const uint8_t phases[] = {0x94u, 0x1Cu, 0x18u, 0x1Cu};
             for (unsigned i = 0; i < sizeof(phases); ++i) {
                 ukiyo_az_observe(lo, lo, phases[i], 6000u + 40u * i);
                 ukiyo_az_manual_prepare_status();
                 assert(ukiyo_az_manual_active());
-                assert(u16(em_msg_05 + 23) == 0x1455u && (em_msg_05[25] & 1u));
+                assert(u16(em_msg_05 + 23) == manual_av && (em_msg_05[25] & 1u));
             }
             ukiyo_az_manual_reset();
             ukiyo_az_manual_prepare_status();

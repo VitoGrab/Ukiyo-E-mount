@@ -47,11 +47,12 @@ uint32_t ukiyo_az_changes(void);
  * 13=as 12, with nonzero rated iris shift (6C-24),
  * 14=79 mm rated wide endpoint, f/4.5 manual capture report (6C-25),
  * 15=as 14, with mechanical aperture ring declaration (6C-26),
- * 16=as 15, with continuous absolute manual aperture report (6C-27). */
+ * 16=as 15, with continuous absolute manual aperture report (6C-27),
+ * 17=as 16, with in-range manual aperture f/8 (6C-28). */
 #ifndef UKIYO_AZ_IRIS_PROBE_VARIANT
 #define UKIYO_AZ_IRIS_PROBE_VARIANT 0
 #endif
-#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 16
+#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 17
 #error "Invalid AZ iris probe variant"
 #endif
 uint8_t ukiyo_az_variable_max_probe(void);

@@ -405,7 +405,7 @@ void ukiyo_az_manual_reset(void) { az_manual_phase = 0u; }
 uint8_t ukiyo_az_manual_active(void)
 {
     if (!az_variable_max_probe || UKIYO_AZ_IRIS_PROBE_VARIANT < 14) return 0u;
-    return UKIYO_AZ_IRIS_PROBE_VARIANT == 16 ? 1u : az_manual_phase;
+    return UKIYO_AZ_IRIS_PROBE_VARIANT >= 16 ? 1u : az_manual_phase;
 }
 uint32_t ukiyo_az_manual_reports(void) { return az_manual_reports; }
 
@@ -417,8 +417,9 @@ void ukiyo_az_manual_prepare_status(void)
     const uint8_t active = ukiyo_az_manual_active();
     /* Absolute manual aperture, separate from the virtual drive value.
      * Only main context modifies the outgoing status template. */
-    em_msg_05[23] = active ? EM_LO(0x1455u) : 0u;
-    em_msg_05[24] = active ? EM_HI(0x1455u) : 0u;
+    const uint16_t manual_av = UKIYO_AZ_IRIS_PROBE_VARIANT == 17 ? 0x1600u : 0x1455u;
+    em_msg_05[23] = active ? EM_LO(manual_av) : 0u;
+    em_msg_05[24] = active ? EM_HI(manual_av) : 0u;
     em_msg_05[25] = (uint8_t)((em_msg_05[25] & ~1u) | active);
     if (active) ++az_manual_reports;
 }
