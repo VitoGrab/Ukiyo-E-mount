@@ -44,17 +44,23 @@ uint32_t ukiyo_az_changes(void);
  * 10=as 4, with rated tele aperture f/2.8 (6C-21),
  * 11=as 10, with initial wire AV maximum f/1 (6C-22),
  * 12=as 11, with live maximum descriptor f/5 at 80 mm, f/8 elsewhere (6C-23),
- * 13=as 12, with nonzero rated iris shift (6C-24). */
+ * 13=as 12, with nonzero rated iris shift (6C-24),
+ * 14=79 mm rated wide endpoint, f/4.5 manual capture report (6C-25). */
 #ifndef UKIYO_AZ_IRIS_PROBE_VARIANT
 #define UKIYO_AZ_IRIS_PROBE_VARIANT 0
 #endif
-#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 13
+#if UKIYO_AZ_IRIS_PROBE_VARIANT < 0 || UKIYO_AZ_IRIS_PROBE_VARIANT > 14
 #error "Invalid AZ iris probe variant"
 #endif
 uint8_t ukiyo_az_variable_max_probe(void);
 uint8_t ukiyo_az_max_descriptor(void);
 uint16_t ukiyo_az_iris_shift_max(void);
 uint16_t ukiyo_az_wire_av_max(void);
+/* Experimental manual aperture: ISR observes phase, main prepares 0x05. */
+void ukiyo_az_manual_reset(void);
+void ukiyo_az_manual_prepare_status(void);
+uint8_t ukiyo_az_manual_active(void);
+uint32_t ukiyo_az_manual_reports(void);
 /* Experimental AZ-only 0x06 fields; main context, after MF override. */
 uint16_t ukiyo_az_zoom_position(void);
 void ukiyo_az_apply_zoom_position(void);

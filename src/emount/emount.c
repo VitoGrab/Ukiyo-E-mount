@@ -798,6 +798,7 @@ static void em_send_id(uint8_t id)
 	}
 	/* Publish a settled selection or a release target before a capture reply. */
 	if (id == 0x05u || id == 0x28u || id == 0x35u) ukiyo_az_apply_pending();
+	if (id == 0x05u) ukiyo_az_manual_prepare_status();
 	frame = p->frame;
 
 	/* The one reply with request-dependent content: message 0x34, the
@@ -2567,6 +2568,7 @@ void em_pump_status(void)
 	em_msg_05[4] = g_reply_seq;
 	em_msg_06[4] = g_reply_seq;
 	status05_row_index();
+	ukiyo_az_manual_prepare_status();
 
 	delay_us(EM_LEAD_US);
 	if (em_status05_len == EM05_LEN_LONG) {
@@ -2735,6 +2737,7 @@ static void em_session_reset(void)
 	__disable_irq();
 	aperture_seen = 0u;
 	ukiyo_az_reset_candidate();
+	ukiyo_az_manual_reset();
 	req_clear();
 	g_file_pending   = 0;
 	g_status_due     = 0;
