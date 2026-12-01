@@ -337,7 +337,7 @@ void ukiyo_az_observe(uint16_t first, uint16_t second, uint8_t flags, uint32_t m
     if (!az_mode) return;
     /* 6C-25: use the observed preparation phase, not the USB event queue.
      * Clear on any other valid 0x03 phase, including initialization. */
-    if (az_variable_max_probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 14)
+    if (az_variable_max_probe && UKIYO_AZ_IRIS_PROBE_VARIANT >= 14)
         az_manual_phase = (uint8_t)(flags == 0x18u);
     /* First hardware experiment: only the two equal-field, non-init
      * states seen on a6000 in M. Other states cannot select a focal. */
@@ -407,7 +407,7 @@ uint32_t ukiyo_az_manual_reports(void) { return az_manual_reports; }
 
 void ukiyo_az_manual_prepare_status(void)
 {
-    if (!az_variable_max_probe || UKIYO_AZ_IRIS_PROBE_VARIANT != 14) return;
+    if (!az_variable_max_probe || UKIYO_AZ_IRIS_PROBE_VARIANT < 14) return;
     const uint8_t active = az_manual_phase;
     /* Absolute manual aperture, separate from the virtual drive value.
      * Only main context modifies the outgoing status template. */
@@ -576,12 +576,15 @@ void ukiyo_profile_apply(void)
             }
             /* 6C-25: keep the actual 80..200 mm map and the f/5 dial
              * limit. The fictitious 79 mm endpoint is never selected.
-             * Declare manual aperture support, not a mechanical ring. */
-            if (UKIYO_AZ_IRIS_PROBE_VARIANT == 14) {
+             * Variant 15 adds the mechanical aperture ring declaration
+             * without changing the absolute-report timing. */
+            if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14) {
                 em_msg_08[22] = 0x00u;
                 em_msg_08[23] = 0x79u;
                 em_msg_08[26] = 0x45u;
                 em_msg_08[30] |= 0x40u; /* pl[24], manual support */
+                if (UKIYO_AZ_IRIS_PROBE_VARIANT == 15)
+                    em_msg_08[30] |= 0x20u; /* pl[24], mechanical ring */
                 ukiyo_az_manual_prepare_status();
             }
             const uint16_t sum08 = profile_sum(em_msg_08, EM_LEN_08);

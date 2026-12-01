@@ -526,6 +526,27 @@ Set manual aperture support in 0x08 pl[24] bit 6, leaving the mechanical-ring fl
 
 Use standard Debug (`seeed_xiao`), cold start. Confirm the dial starts at f/5 and can select the original AZ range. At 80 mm and at a distinct interior focal (e.g. 105 mm / f/9), half-press, capture and release, then inspect JPEG FNumber, MaxApertureValue, SonyMaxApertureValue, focal length, LensSpec and LensZoomPosition. Check AZ_MANUAL_REPORTS increases and AZ_MANUAL_ACTIVE returns to zero after release, and verify continued dial operation. If manual support affects normal dial availability or exposure behavior, record it as a negative result; do not treat the synthetic nameplate as production behavior. The absolute report is documented for A7 IV firmware, not verified on a6000. If FNumber remains virtual despite prepared reports, the current capture-phase mechanism is insufficient; alternative declaration or timing may be considered separately. Host assertions cover the synthetic endpoint, unchanged map, validity transitions, reset, constant aperture report and other AZ profiles. Compilation and hardware verification are pending.
 
+### 6C-25 hardware result
+
+Variant 14 (`732a9d770c7aa2e0ee16186c650519ec1ff00b97`) retained the f/5 dial minimum throughout the tested focal range. The synthetic 79–200 mm f/4.5–5 nameplate was reflected in the supplied EXIF excerpts, while actual focal lengths remained correct.
+
+| Field | DSC04926.JPG | DSC04927.JPG |
+|---|---|---|
+| FocalLength (EXIF and Sony) | 80 mm | 105 mm |
+| LensZoomPosition | 0% | 21% |
+| FNumber | f/5 | f/9 |
+| MaxApertureValue | f/5 | f/5 |
+| SonyMaxApertureValue | f/5 | f/5 |
+| LensSpec / LensInfo | E 79-200mm F4.5-5 / 79-200mm f/4.5-5 | Same |
+
+Both images retain the Arsat AZ model name and manual focus. Original JPEGs were not independently inspected. The first preparation interval spans approximately t=36666–38688 ms, the second t=44791–46252 ms. The latter includes 0x1B raw 0x1655; no 0x1B was observed in the first exposure excerpt. Final status confirms variant 14, AZ_WIRE_AV_MAX=0x14AA, AZ_MAX_DESCRIPTOR=0x2D, AZ_IRIS_SHIFT_MAX=0, AZ_MANUAL_ACTIVE=0, AZ_MANUAL_REPORTS=152, AZ_CHANGES=5, AZ_FOCAL_MM=105, AZ_RAW=0x1655, AZ_ZOOM_POSITION=0xD55, APERTURE_EVENTS_DROPPED=582, BAD_FRAMES=9, UART_ERRORS=0, REQUEST_DROPPED=0, SESSION_COUNT=2, FAILED_SESSIONS=1 and MODE=SUSPENDED after 0x16. The manual report count confirms preparation of status frames, not their acceptance by the body; diagnostic event loss also limits conclusions from missing log entries. The absolute report with manual support alone did not override FNumber.
+
+### 6C-26 mechanical aperture ring declaration
+
+Variant 15 retains every variant 14 parameter, including the unreachable 79 mm rated endpoint, f/4.5–5 nameplate, f/5–81 static and internal AZ limits, constant f/5 descriptors, zero iris shift, and the same phase-gated absolute manual aperture report (0x1455 during 0x03 flags=0x18). Change only the mechanical-ring declaration: set 0x08 pl[24] bit 5 (0x20), keeping bit 6 (0x40) for manual aperture support. Preserve the other bits. The [upstream aperture-ring analysis](https://github.com/weiziqian/E-mount-protocol-RE/blob/main/docs/lens_aperture_control.md#1-the-declaration--message-0x08-pl2326) identifies this as b_IsIrisRingTypeMecha on A7 IV firmware. Its effect on the a6000 dial and EXIF is not established. Do not change the report timing or capture-packet aperture fields in this experiment.
+
+Use standard Debug (`seeed_xiao`) with a cold session and the same Arsat AZ BIN. Confirm variant 15, f/5 dial minimum, normal focal selection, and whether half-press changes the display or disables the dial. Repeat captures at 80 mm (f/5) and 105 mm (f/9), checking FNumber, focal length, MaxApertureValue and SonyMaxApertureValue. Verify AZ_MANUAL_REPORTS increases and AZ_MANUAL_ACTIVE clears after release. If the mechanical declaration disables the selector, record the behavior and stop; it is not an acceptable production solution. If EXIF remains virtual, a separate timing probe may be considered. Host assertions cover the added flag, unchanged bounds, manual report lifecycle and unaffected profiles. Production flags and BINs remain unchanged. Compilation and hardware verification are pending.
+
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.

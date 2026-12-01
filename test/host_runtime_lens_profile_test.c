@@ -59,7 +59,7 @@ static void check_az_focal(unsigned mm) {
         expected = desc[step];
         /* f/8 = 0x1600 on the AV grid, descriptor 0x38. */
         if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 12 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13 && mm > 80u) expected = 0x38u;
-        assert(em_msg_08[26] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 14 ? 0x45u :
+        assert(em_msg_08[26] == (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14 ? 0x45u :
                (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u)));
         assert(em_msg_08[27] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u :
                (UKIYO_AZ_IRIS_PROBE_VARIANT >= 10 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13 ? 0x28u : 0x50u)));
@@ -69,9 +69,13 @@ static void check_az_focal(unsigned mm) {
                   UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u : 0x04aau)));
         assert(ukiyo_az_wire_av_max() == ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 11 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 13) ? 0x1000u : 0x14AAu));
         assert(em_msg_08[22] == 0x00u);
-        assert(em_msg_08[23] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 14 ? 0x79u :
+        assert(em_msg_08[23] == (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14 ? 0x79u :
                ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 6 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9) ? 0x75u : 0x80u)));
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 14) assert((em_msg_08[30] & 0x40u) != 0u);
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14) {
+            assert((em_msg_08[30] & 0x40u) != 0u);
+            assert((em_msg_08[30] & 0x20u) ==
+                   (UKIYO_AZ_IRIS_PROBE_VARIANT == 15 ? 0x20u : 0u));
+        }
         assert(em_msg_08[24] == 0x02u && em_msg_08[25] == 0x00u);
         assert((em_msg_08[32] & 0xf0u) == 0u);
         unsigned sum08 = 0;
@@ -218,7 +222,7 @@ int main(int argc, char **argv) {
                         assert(em_msg_05[j] == before[j]);
             }
         }
-        if (UKIYO_AZ_IRIS_PROBE_VARIANT == 14 && ukiyo_az_variable_max_probe()) {
+        if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 14 && ukiyo_az_variable_max_probe()) {
             assert(!ukiyo_az_manual_active() && ukiyo_az_manual_reports() == 0u);
             ukiyo_az_manual_prepare_status();
             assert(u16(em_msg_05 + 23) == 0u && !(em_msg_05[25] & 1u));
