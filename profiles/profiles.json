@@ -323,5 +323,20 @@
     "aperture_max_tele_f": 6.7,
     "aperture_min_f": 45,
     "aperture_now_f": 6.7
+  },
+  {
+    "profile_id": "sirius-mc-auto-zoom-18-28-4-aperture",
+    "lens_model": "Sirius MC Auto Zoom 18-28mm f/4 [AZ]",
+    "sony_lens_id": 0,
+    "lens_type": "zoom",
+    "focal_length_min_mm": 18,
+    "focal_length_max_mm": 28,
+    "focal_length_default_mm": 18,
+    "focal_length_source": "aperture_zoom",
+    "focal_length_map": "standard",
+    "aperture_max_f": 4,
+    "aperture_max_tele_f": 4,
+    "aperture_min_f": 22,
+    "aperture_now_f": 4
   }
 ]
