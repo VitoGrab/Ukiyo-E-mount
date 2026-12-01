@@ -444,6 +444,32 @@ Use the standard Debug environment and the same Arsat AZ profile. After a cold s
 
 Host assertions cover the complementary split, unchanged capture pairs, all Arsat selector steps and unaffected AZ profiles. Compilation and hardware verification are pending.
 
+### 6C-20 hardware result
+
+Variant 9 (`0e10735470526dba1e8539db9409c22abfddfd07`) reproduced aperture expansion exclusively at f/5.6. Final status confirms first live focal word 85 mm, second 75 mm, raw 0x1500, position 0x2AB, maximum descriptor 0x2D, iris shift zero, variant 9 and AZ_CHANGES=9. APERTURE_EVENTS_DROPPED=0, BAD_FRAMES=4, UART_ERRORS=0, REQUEST_DROPPED=0, SESSION_COUNT=1 and FAILED_SESSIONS=0. The sequence includes captures at f/5.6 and f/6.3, both preceded by 0x1B (raw 0x1500 and 0x1555 respectively).
+
+| Field | DSC04924.JPG | DSC04925.JPG |
+|---|---|---|
+| FocalLength (EXIF and Sony) | 75 mm | 90 mm |
+| LensZoomPosition | 4% | 8% |
+| FNumber | f/5.6 | f/6.3 |
+| MaxApertureValue | f/1 | f/5 |
+| SonyMaxApertureValue | f/5 | f/5 |
+| LensSpec / LensInfo | E 75-200mm F1-5 / 75-200mm f/1-5 | Same |
+| FocusMode | Manual | Manual |
+
+Both images retain the original Arsat AZ model and unknown Sony lens ID. Supplied EXIF excerpts, not independently extracted from original JPEGs. Unlike the previous f/1 exposure at the first selector step, expansion at the second step does not force FNumber to f/1 or suppress 0x1B. The second live focal word matching the rated minimum is sufficient under the tested conditions; matching the first word is not. Capture focal pairs and second live focal were equal in these exposures, so the EXIF result cannot isolate the focal metadata source.
+
+The investigation goal is dynamic aperture-range control beyond the minimum rated focal length. The endpoint behavior alone does not achieve that goal. The upstream [0x05 field map](https://github.com/weiziqian/E-mount-protocol-RE/blob/main/docs/msg_0x05.md) describes the two focal words and aperture descriptors; the [0x08 field map](https://github.com/weiziqian/E-mount-protocol-RE/blob/main/docs/msg_0x08.md) distinguishes the static rated endpoint aperture bytes from the AV limits and does not establish an a6000 interior-zoom range algorithm.
+
+### 6C-21 isolate the rated tele aperture (v0.5.2)
+
+Variant 10 uses the tested variant 4 reference: 80–200 mm rated and accepted focal range, equal normal live and capture focal words, dynamic 0x06 zoom position, zero iris shift, and constant f/5 maximum descriptors. Change only the rated tele maximum aperture in 0x08 pl[21] from BCD 0x50 to 0x28 (f/2.8). Rated wide aperture stays f/1, and the static AV range in pl[0..3] remains f/5–81. This preserves a normal direction of the rated variable-aperture curve and distinguishes the tele nameplate value from the unchanged f/5 static limit. No dynamic endpoint spoofing, new map, BIN modification, other-profile changes or Production changes.
+
+Use standard Debug (`seeed_xiao`) and the same Arsat AZ profile with a cold session. Check the range/readouts at settled 80, 85, 100, 140, 195 and 200 mm, then return to 80 mm. Record any newly accessible aperture range and automatic selector changes. Compare whether expansion to f/2.8 occurs at the rated long endpoint only, across interior positions, or not at all. Representative EXIF is optional unless the UI outcome is ambiguous; MaxApertureValue and SonyMaxApertureValue are the useful discriminators. The existing AZ map still rejects values below f/5, and the synthetic nameplate is not a production feature.
+
+If interior maximum aperture follows the new tele nameplate, the previous interior f/5 limit may have been a fallback to that endpoint. If only 200 mm changes, both endpoints may be special cases. If neither changes, the interior/tele limit is controlled by another mechanism or is clamped. These outcomes motivate a separate live-range probe; none alone establishes general dynamic control. Host assertions cover the altered byte, checksum, unchanged focal sweep, position and other AZ profiles. Compilation and hardware verification are pending.
+
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.

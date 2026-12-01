@@ -40,7 +40,7 @@ static void check(unsigned focal, unsigned id, unsigned maximum,
 static void check_az_focal(unsigned mm) {
     const unsigned probe = ukiyo_az_map() == UKIYO_AZ_STANDARD &&
         strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [AZ]") == 0;
-    const unsigned wire_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT >= 7 && mm == 85u) ? 75u : mm;
+    const unsigned wire_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT >= 7 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9 && mm == 85u) ? 75u : mm;
     const unsigned second_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 8 && mm == 85u) ? 85u : wire_mm;
     const unsigned first_mm = (probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 9 && mm == 85u) ? 85u : wire_mm;
     const unsigned focal = wire_mm * 10u;
@@ -58,12 +58,13 @@ static void check_az_focal(unsigned mm) {
         if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 3) step = 14u;
         expected = desc[step];
         assert(em_msg_08[26] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u));
-        assert(em_msg_08[27] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u : 0x50u));
+        assert(em_msg_08[27] == (UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u :
+               (UKIYO_AZ_IRIS_PROBE_VARIANT == 10 ? 0x28u : 0x50u)));
         assert(ukiyo_az_iris_shift_max() ==
                ((UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
                  UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u : 0x04aau));
         assert(em_msg_08[22] == 0x00u);
-        assert(em_msg_08[23] == (UKIYO_AZ_IRIS_PROBE_VARIANT >= 6 ? 0x75u : 0x80u));
+        assert(em_msg_08[23] == ((UKIYO_AZ_IRIS_PROBE_VARIANT >= 6 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9) ? 0x75u : 0x80u));
         assert(em_msg_08[24] == 0x02u && em_msg_08[25] == 0x00u);
         assert((em_msg_08[32] & 0xf0u) == 0u);
         unsigned sum08 = 0;

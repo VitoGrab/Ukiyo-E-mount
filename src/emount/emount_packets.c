@@ -401,7 +401,7 @@ void ukiyo_az_apply_pending(void)
     /* 6C-18: move the rated-endpoint match to the second selector
      * position, without changing its index, dwell or 0x06 position. */
     const uint16_t focal = (uint16_t)((az_variable_max_probe &&
-        UKIYO_AZ_IRIS_PROBE_VARIANT >= 7 && map[index] == 85u ?
+        UKIYO_AZ_IRIS_PROBE_VARIANT >= 7 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9 && map[index] == 85u ?
         75u : map[index]) * 10u);
     /* Only main context writes frame bytes; em_transmit recomputes the
      * checksum. The ISR cannot tear a pair or modify a transmitting frame. */
@@ -523,7 +523,8 @@ void ukiyo_profile_apply(void)
              * delta in b12_IrisZmFNoShiftMax. Preserve high nibble and
              * aperture-ring flags. Do not change accepted selector bounds. */
             em_msg_08[26] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x50u : 0x10u;
-            em_msg_08[27] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u : 0x50u;
+            em_msg_08[27] = UKIYO_AZ_IRIS_PROBE_VARIANT == 1 ? 0x10u :
+                (UKIYO_AZ_IRIS_PROBE_VARIANT == 10 ? 0x28u : 0x50u);
             const uint16_t shift = (UKIYO_AZ_IRIS_PROBE_VARIANT == 2 ||
                                     UKIYO_AZ_IRIS_PROBE_VARIANT >= 4) ? 0u :
                 (uint16_t)(selector_raw(14u) - selector_raw(0u));
@@ -531,7 +532,7 @@ void ukiyo_profile_apply(void)
             em_msg_08[32] = (uint8_t)((em_msg_08[32] & 0xf0u) | (EM_HI(shift) & 0x0fu));
             /* 6C-17: shift the rated wide focal endpoint only. All
              * accepted focal values (80..200 mm) remain inside the range. */
-            if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 6) {
+            if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 6 && UKIYO_AZ_IRIS_PROBE_VARIANT <= 9) {
                 em_msg_08[22] = 0x00u;
                 em_msg_08[23] = 0x75u;
             }
