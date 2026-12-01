@@ -400,6 +400,22 @@ Use standard Debug (`seeed_xiao`), cold start, and the same stored Arsat AZ prof
 
 Host assertions cover the changed endpoint bytes, checksum, unchanged focal sweep and other AZ profiles. Compilation and hardware verification are pending.
 
+### Additional body UI observation
+
+A photograph of the a6000 display from an earlier wide-end expansion build shows A mode, F1.0 in the main bottom exposure readout and a different marker near f/5 on the lower-right graphical aperture scale. The exact commit of the photographed session is not established. The same selector behavior was observed in A and M; A is preferred for subsequent manual dial tests. The photograph corroborates separate UI representations, but the source of the graphical marker and the internal body calculation are not independently established.
+
+### 6C-17 hardware result
+
+Variant 6 (`15b0471bf33fe5a007afa7edf77f4326131ba8c8`) eliminated the observed wide-end aperture expansion at the 80 mm selector position. Status confirms AZ_IRIS_PROBE_VARIANT=6, AZ_MAX_DESCRIPTOR=0x2D, AZ_IRIS_SHIFT_MAX=0, AZ_FOCAL_MM=80 and AZ_RAW=0x14AA before and after the sweep. The supplied 0x03 changes show normal selection across 80, 85, 90, 95 and 100 mm, then return to 80 mm. Final AZ_CHANGES=7, APERTURE_EVENTS_DROPPED=0, BAD_FRAMES=6 (initially 0), UART_ERRORS=0, REQUEST_DROPPED=0, SESSION_COUNT=1 and FAILED_SESSIONS=1. The successful session remained running. No capture, EXIF or short wake evidence was supplied; the observation is sufficient for the UI outcome but does not independently confirm the nameplate in the body metadata. The 75 mm rated minimum is established by the tested firmware definition. The rated minimum focal field is implicated; exact equality, threshold behavior and additional body logic are not yet distinguished.
+
+### 6C-18 migrate the rated focal endpoint match (v0.5.2)
+
+Variant 7 retains variant 6, including the 75–200 mm synthetic nameplate, f/1–5 rated apertures, zero iris shift, constant f/5 descriptors, normal AZ mapping and normalized position. Change only the focal words in 0x05, 0x28 and 0x35 when the accepted selector raw is 0x1500 (normal 85 mm map step): transmit 75 mm instead of 85 mm. The first step remains 80 mm, the third remains 90 mm, and all other focal values are unchanged. The second step's 0x06 position remains that of 85 mm (approximately 4%); AZ_FOCAL_MM and ZOOM_CHANGED FOCAL report the wire focal, while AZ_RAW identifies the selected map step. All transmitted focal values stay within the rated range. This intentionally nonmonotonic diagnostic mapping is not a production feature. No change to stored BINs, Production or other profiles.
+
+Use standard Debug (`seeed_xiao`), cold start, and the same Arsat AZ profile. In A or M, step slowly through raw 0x14AA, 0x1500 and 0x1555, then reverse, allowing settled updates. Observe whether aperture expansion appears at the middle step instead of the first, and record AZ_RAW, AZ_FOCAL_MM, AZ_ZOOM_POSITION and the UI behavior. If the second step becomes unstable or auto-clamps, record the resulting raw sequence instead of forcing the dial. No image is required to assess UI expansion; EXIF is optional for verifying the synthetic focal and nameplate. Migration to the second step would support the current-focal/rated-endpoint relationship independently of the first map position; it would not by itself distinguish exact equality from a nearby threshold. If negative, investigate the remaining state interaction without assuming a specific comparison algorithm.
+
+Host assertions cover the full sweep, including the 75 mm wire value at the second step, unchanged position and other AZ profiles. Compilation and hardware verification are pending.
+
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.

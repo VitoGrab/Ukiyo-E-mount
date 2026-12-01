@@ -398,7 +398,11 @@ void ukiyo_az_apply_pending(void)
     if (index == az_applied || index < az_lo || index > az_hi) return;
     const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
         ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
-    const uint16_t focal = (uint16_t)(map[index] * 10u);
+    /* 6C-18: move the rated-endpoint match to the second selector
+     * position, without changing its index, dwell or 0x06 position. */
+    const uint16_t focal = (uint16_t)((az_variable_max_probe &&
+        UKIYO_AZ_IRIS_PROBE_VARIANT == 7 && map[index] == 85u ?
+        75u : map[index]) * 10u);
     /* Only main context writes frame bytes; em_transmit recomputes the
      * checksum. The ISR cannot tear a pair or modify a transmitting frame. */
     az_put_focal(em_msg_05, 30u, focal);
@@ -418,7 +422,8 @@ uint16_t ukiyo_az_current_raw(void)
 uint32_t ukiyo_az_changes(void) { return az_changes; }
 
 /* Experimental normalized mechanical position, not a measured encoder.
- * Derived from the applied (TX-visible) focal, never the ISR mailbox. */
+ * Derived from the applied map index, never the ISR mailbox. The
+ * 6C-18 wire focal override deliberately leaves this position unchanged. */
 uint16_t ukiyo_az_zoom_position(void)
 {
     if (!az_mode || az_lo >= az_hi || az_hi >= UKIYO_FOCAL_MAP_SIZE ||
@@ -513,7 +518,7 @@ void ukiyo_profile_apply(void)
             em_msg_08[32] = (uint8_t)((em_msg_08[32] & 0xf0u) | (EM_HI(shift) & 0x0fu));
             /* 6C-17: shift the rated wide focal endpoint only. All
              * accepted focal values (80..200 mm) remain inside the range. */
-            if (UKIYO_AZ_IRIS_PROBE_VARIANT == 6) {
+            if (UKIYO_AZ_IRIS_PROBE_VARIANT >= 6) {
                 em_msg_08[22] = 0x00u;
                 em_msg_08[23] = 0x75u;
             }
