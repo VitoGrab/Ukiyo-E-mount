@@ -557,6 +557,7 @@ void status() {
   Serial.print("APERTURE_EVENTS_DROPPED="); Serial.println(em_aperture_event_dropped());
   Serial.print("AZ_MAP="); Serial.println(ukiyo_az_map());
   Serial.print("AZ_FOCAL_MM="); Serial.println(ukiyo_az_focal_mm());
+  Serial.print("AZ_FOCAL_SECOND_MM="); Serial.println(ukiyo_az_focal_second_mm());
   Serial.print("AZ_RAW=0x"); Serial.println(ukiyo_az_current_raw(), HEX);
   Serial.print("AZ_CHANGES="); Serial.println(ukiyo_az_changes());
   Serial.print("AZ_ZOOM_POSITION=0x"); Serial.println(ukiyo_az_zoom_position(), HEX);

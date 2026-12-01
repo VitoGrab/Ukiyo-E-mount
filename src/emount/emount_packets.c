@@ -401,11 +401,17 @@ void ukiyo_az_apply_pending(void)
     /* 6C-18: move the rated-endpoint match to the second selector
      * position, without changing its index, dwell or 0x06 position. */
     const uint16_t focal = (uint16_t)((az_variable_max_probe &&
-        UKIYO_AZ_IRIS_PROBE_VARIANT == 7 && map[index] == 85u ?
+        UKIYO_AZ_IRIS_PROBE_VARIANT >= 7 && map[index] == 85u ?
         75u : map[index]) * 10u);
     /* Only main context writes frame bytes; em_transmit recomputes the
      * checksum. The ISR cannot tear a pair or modify a transmitting frame. */
     az_put_focal(em_msg_05, 30u, focal);
+    /* 6C-19: isolate the second live focal word. Keep the first word
+     * and both capture pairs identical to the successful variant 7. */
+    if (az_variable_max_probe && UKIYO_AZ_IRIS_PROBE_VARIANT == 8 && map[index] == 85u) {
+        em_msg_05[32] = EM_LO(850u);
+        em_msg_05[33] = EM_HI(850u);
+    }
     az_put_focal(em_msg_28, 10u, focal);
     az_put_focal(em_msg_35, 10u, focal);
     az_apply_variable_max(map[index]);
@@ -415,6 +421,7 @@ void ukiyo_az_apply_pending(void)
 
 uint8_t ukiyo_az_map(void) { return az_mode; }
 uint16_t ukiyo_az_focal_mm(void) { return (uint16_t)(profile_u16(em_msg_05 + 30) / 10u); }
+uint16_t ukiyo_az_focal_second_mm(void) { return (uint16_t)(profile_u16(em_msg_05 + 32) / 10u); }
 uint16_t ukiyo_az_current_raw(void)
 {
     return az_mode && az_applied != AZ_INVALID_INDEX ? (uint16_t)selector_raw(az_applied) : 0u;

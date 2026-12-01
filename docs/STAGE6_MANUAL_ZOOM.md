@@ -416,6 +416,20 @@ Use standard Debug (`seeed_xiao`), cold start, and the same Arsat AZ profile. In
 
 Host assertions cover the full sweep, including the 75 mm wire value at the second step, unchanged position and other AZ profiles. Compilation and hardware verification are pending.
 
+### 6C-18 hardware result
+
+Variant 7 (`1651f23a7a7f2d1940a435d559fdf75c2cb8bf29`) reproduced aperture expansion exclusively at the second selector position (f/5.6, raw 0x1500), which reports 75 mm rather than its normal 85 mm. The first step (80 mm) and third step (90 mm) did not expand. The supplied log records the sequence 75 → 90 → 75 → 80 → 75 mm. Final status confirms AZ_IRIS_PROBE_VARIANT=7, AZ_FOCAL_MM=75, AZ_RAW=0x1500, AZ_ZOOM_POSITION=0x2AB (approximately 4.17%), AZ_MAX_DESCRIPTOR=0x2D, AZ_IRIS_SHIFT_MAX=0, AZ_CHANGES=5, APERTURE_EVENTS_DROPPED=0, BAD_FRAMES=14, UART_ERRORS=0, REQUEST_DROPPED=0, SESSION_COUNT=1 and FAILED_SESSIONS=0. No captures, EXIF or short wake were supplied.
+
+The expansion migrated to the tested interior selector position when its transmitted focal matched the rated 75 mm minimum. Combined with variants 4–6, this strongly supports a focal-to-rated-endpoint relationship rather than a particular selector index or zero zoom position. Exact equality versus a nearby threshold remains untested. Both live focal words were changed together in variant 7; their individual roles are not yet isolated.
+
+### 6C-19 isolate the second live focal word (v0.5.2)
+
+Variant 8 retains variant 7 in every tested aperture and position field. At the second selector step (raw 0x1500), change only 0x05 pl[26..27] (frame offsets 32–33) from 750 to 850 (75 to 85 mm). The first live focal word 0x05 pl[24..25] stays at 750; both focal words in 0x28 and 0x35 stay at 750. The rated range stays 75–200 mm. All other selector steps report the normal equal focal pair; the position remains derived from the accepted index. Status AZ_FOCAL_MM reads the first live focal word; AZ_FOCAL_SECOND_MM reads the second. The split is restricted to the same Arsat AZ probe, not a production feature. Stored BINs and Production build flags remain unchanged.
+
+Use standard Debug (`seeed_xiao`), cold start, and the same profile. Step through f/5 → f/5.6 → f/6.3 and back, allowing settled updates; no exposure is needed. At f/5.6 verify AZ_RAW=0x1500, AZ_FOCAL_MM=75, AZ_FOCAL_SECOND_MM=85 and AZ_ZOOM_POSITION=0x2AB. If expansion persists, the first live word matching the rated minimum is sufficient under these conditions despite the second not matching. If expansion disappears, the second word or agreement between the two may be required. The complementary split would isolate the other direction. No inference about the capture fields should be made from a UI-only test.
+
+Host assertions cover the full sweep and the intentionally split live pair, with unchanged capture pairs and position. Compilation and hardware verification are pending.
+
 ### Parallel body-powered standby observation
 
 Completed 2026-11-29, 04:17–13:16 local time (Europe/Warsaw): 90% to 60% battery indication over 8 h 59 min (3.34 percentage points/hour). The body entered sleep after approximately one minute, then was switched OFF after approximately five minutes; the green hardware power LED remained illuminated at the end. Switching ON restored normal operation. The indication subsequently reached 59% during active display use. Detailed results, limitations and planned native-lens control are recorded in [Stage 5](STAGE5_CAMERA_POWER_POC.md#extended-body-powered-off-state-retention--2026-11-29). No power-management code is changed.
