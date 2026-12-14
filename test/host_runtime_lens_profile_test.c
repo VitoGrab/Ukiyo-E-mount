@@ -50,7 +50,11 @@ static void check_zoom_position(unsigned expected) {
     assert(ukiyo_az_zoom_position() == expected);
     ukiyo_az_apply_zoom_position();
     if (ukiyo_az_map()) {
+#if defined(UKIYO_ZOOM_RAW_PROBE) && UKIYO_ZOOM_RAW_PROBE
+        assert(u16(em_msg_06 + 10) == 4094u + (expected * 3327u + 8192u) / 16384u);
+#else
         assert(u16(em_msg_06 + 10) == expected + 0x1000u);
+#endif
         assert(u16(em_msg_06 + 17) == expected);
         for (unsigned i = 0; i < sizeof(before); ++i)
             if (i != 10u && i != 11u && i != 17u && i != 18u)
