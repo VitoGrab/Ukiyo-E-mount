@@ -334,6 +334,22 @@ static uint32_t az_candidate_since, az_last_sample;
 static volatile uint8_t az_pending = AZ_INVALID_INDEX;
 static uint8_t az_applied = AZ_INVALID_INDEX;
 static uint32_t az_changes;
+static uint8_t az_ring_frames, az_ring_speed;
+
+void ukiyo_az_ring_reset(void)
+{
+    az_ring_frames = az_ring_speed = 0u;
+    if (az_mode) em_msg_05[67] = 0u;
+}
+
+/* Prepare one periodic status report, not a capture reply. */
+void ukiyo_az_ring_status(void)
+{
+    if (!az_mode) return;
+    em_msg_05[67] = az_ring_frames ? az_ring_speed : 0u;
+    if (az_ring_frames) --az_ring_frames;
+}
+
 
 static uint8_t az_index(uint16_t raw)
 {
@@ -402,6 +418,9 @@ void ukiyo_az_apply_pending(void)
     az_put_focal(em_msg_05, 30u, focal);
     az_put_focal(em_msg_28, 10u, focal);
     az_put_focal(em_msg_35, 10u, focal);
+    /* Synthetic signed ring speed: a short pulse on accepted AZ changes. */
+    az_ring_speed = index > az_applied ? 24u : (uint8_t)(256u - 24u);
+    az_ring_frames = 8u;
     az_applied = index;
     ++az_changes;
 }
@@ -431,13 +450,7 @@ void ukiyo_az_apply_zoom_position(void)
 {
     if (!az_mode) return;
     const uint16_t b = ukiyo_az_zoom_position();
-    /* Experimental SELP1650-inspired raw encoder span; normalized position
-     * and all focal/aperture fields are unchanged. */
-#if defined(UKIYO_ZOOM_RAW_PROBE) && UKIYO_ZOOM_RAW_PROBE
-    const uint16_t a = (uint16_t)(4094u + ((uint32_t)b * 3327u + 8192u) / 16384u);
-#else
     const uint16_t a = (uint16_t)(b + 0x1000u);
-#endif
     /* 0x06 payload[4..5], [11..12]; frame header is six bytes.
      * Preserve every other MF byte and the optional answer/event tail.
      * Called in main context before normal checksum/transmit processing. */
@@ -487,6 +500,7 @@ void ukiyo_profile_apply(void)
      * deliberately remain fixed even when their virtual limits match a map. */
     az_mode = profile_u16(image + 4) == 2u ? (uint8_t)profile_u32(image + 12) : UKIYO_AZ_NONE;
     az_changes = 0u;
+    ukiyo_az_ring_reset();
     ukiyo_az_reset_candidate();
     az_lo = az_hi = az_pending = az_applied = AZ_INVALID_INDEX;
     if (az_mode) {
