@@ -577,6 +577,24 @@ static void ref_apply(void)
     em_msg_08[24] = 0x00u; em_msg_08[25] = 0x50u;
     em_msg_08[26] = 0x35u; em_msg_08[27] = 0x56u;
     em_msg_08[91] = 0u;
+    /* Published native descriptor runs, independently observed on SELP1650.
+     * Unknown bytes stay unchanged; this is NOT a complete raw capture. */
+    static const uint8_t runs[][6] = {
+        {0x28,2,0xe0,0x43,0,0}, {0x2b,4,0xe0,0xff,0x84,0xa4},
+        {0x3d,4,0x43,0x25,0x04,0x32}, {0x50,4,0x04,0x04,0x20,0x46},
+        {0x69,4,0xe6,0x80,0xdd,0x52}, {0x6e,4,0xd0,0xdd,0xdf,0xf0},
+        {0x73,4,0x08,0xa0,0xdd,0xe0}, {0x85,3,0x84,0x64,0x27,0},
+        {0x89,4,0x06,0x10,0xff,0x33}, {0x9f,2,0x0c,0x0c,0,0},
+        {0xb0,3,0x07,0x07,0xff,0}
+    };
+    for (unsigned i = 0; i < sizeof(runs)/sizeof(runs[0]); ++i)
+        memcpy(em_msg_08 + 6u + runs[i][0], runs[i] + 2u, runs[i][1]);
+    static const uint8_t run31[] = {0x08,0x32,0x25,0x40,0x2f};
+    static const uint8_t run48[] = {0xf3,0xf3,0x07,0xfb,0xfb};
+    static const uint8_t run5f[] = {0x01,0x01,0x01,0x09,0x09};
+    memcpy(em_msg_08+6u+0x31u,run31,sizeof(run31));
+    memcpy(em_msg_08+6u+0x48u,run48,sizeof(run48));
+    memcpy(em_msg_08+6u+0x5fu,run5f,sizeof(run5f));
     static const uint8_t native09[11] = {0x10,0,0,0,0,0,0,0,0,0xfd,0xff};
     memcpy(em_msg_09 + 6, native09, sizeof(native09));
     static const uint8_t native05[32] = {
@@ -644,3 +662,19 @@ const struct ea9_packet ea9_packets[EA9_PACKET_COUNT] = {
 	{ 0x3d, em_msg_3D, EM_LEN_3D },
 	{ 0x3f, em_msg_3F, EM_LEN_3F },
 };
+
+/* Snapshot the actual current descriptor, including a recomputed checksum.
+ * Main context only, no bus transmission. */
+uint16_t ukiyo_ref_descriptor(uint8_t id, uint8_t *out, uint16_t capacity)
+{
+    for (unsigned i = 0; i < EA9_PACKET_COUNT; ++i) {
+        const struct ea9_packet *p = &ea9_packets[i];
+        if (p->id != id || p->len > capacity) continue;
+        memcpy(out,p->frame,p->len);
+        out[1] = EM_LO(p->len); out[2] = EM_HI(p->len);
+        out[p->len-1u] = 0x55u;
+        ref_put16(out,p->len-3u,profile_sum(out,p->len));
+        return p->len;
+    }
+    return 0u;
+}

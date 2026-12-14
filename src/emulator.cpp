@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <stdio.h>
+#include <string.h>
 #include "ukiyo-e-mount/emulator.h"
 #include "ukiyo-e-mount/engine_status.h"
 #include "ukiyo-e-mount/version.h"
@@ -42,6 +43,8 @@ struct TraceDump {
   char line[224];
 };
 TraceDump trace_dump = {};
+struct RefDump { uint8_t mode, index; uint16_t len, pos; char line[700]; };
+RefDump ref_dump = {};
 const uint32_t kWakeHandshakeTimeoutUs = 2000000u;
 bool supply_event_known = false;
 bool last_supply_state = false;
@@ -290,6 +293,73 @@ void reference_zoom_status() {
 #endif
 }
 
+void reference_diag(uint8_t action) {
+#if UKIYO_PROTOCOL_ENGINE_PRESENT
+  if (action == 0u) {
+    ukiyo_ref_diag_clear();
+    Serial.println("REF_DIAG_CLEARED");
+  } else {
+    ref_dump.mode = action;
+    ref_dump.index = 0u;
+    ref_dump.len = ref_dump.pos = 0u;
+  }
+#else
+  Serial.println("REF_DIAG_UNAVAILABLE");
+#endif
+}
+void reference_diag_poll() {
+#if UKIYO_PROTOCOL_ENGINE_PRESENT
+  if (!ref_dump.mode || !Serial || trace_dump.active) return;
+  if (ref_dump.pos == ref_dump.len) {
+    ref_dump.pos = ref_dump.len = 0u;
+    uint8_t bytes[210];
+    unsigned n = 0u;
+    int prefix = 0;
+    if (ref_dump.mode == 1u) {
+      struct ukiyo_ref_diag v = {};
+      bool found = false;
+      while (ref_dump.index < 40u) {
+        if (ukiyo_ref_diag_get(ref_dump.index++, &v)) { found = true; break; }
+      }
+      if (!found) { ref_dump.mode = 3u; return; }
+      prefix = snprintf(ref_dump.line,sizeof(ref_dump.line),
+        "DIAG K=%u ID=%02X N=%lu FIRST=%lu LAST=%lu LEN=%u H=",
+        v.kind,v.id,(unsigned long)v.count,(unsigned long)v.first_ms,(unsigned long)v.last_ms,v.length);
+      n = v.sample_len; memcpy(bytes,v.sample,n);
+      if (ref_dump.index == 40u) ref_dump.mode = 3u;
+    } else if (ref_dump.mode == 2u) {
+      static const uint8_t ids[] = {1,7,8,9,0x0b,0x0c,0x0d,0x10,0x3d,0x3f,5,6};
+      if (ref_dump.index >= sizeof(ids)) { ref_dump.mode = 0u; return; }
+      uint8_t id = ids[ref_dump.index++];
+      n = ukiyo_ref_descriptor(id,bytes,sizeof(bytes));
+      prefix = snprintf(ref_dump.line,sizeof(ref_dump.line),"DESC ID=%02X LEN=%u H=",id,n);
+    } else {
+      prefix = snprintf(ref_dump.line,sizeof(ref_dump.line),
+        "DIAG_END OVERFLOW=%lu BAD=%u REQ_DROP=%u PZ_RX=%lu",
+        (unsigned long)ukiyo_ref_diag_dropped(),(unsigned)em_bad_frames,
+        (unsigned)em_req_dropped,(unsigned long)ukiyo_ref_pz_received());
+      ref_dump.mode = 4u;
+      n = 0u;
+    }
+    if (prefix < 0 || (unsigned)prefix + n*3u + 1u >= sizeof(ref_dump.line)) {
+      ref_dump.mode = 0u; return;
+    }
+    static const char hex[] = "0123456789ABCDEF";
+    unsigned k = (unsigned)prefix;
+    for (unsigned i=0;i<n;++i) {
+      ref_dump.line[k++]=hex[bytes[i]>>4]; ref_dump.line[k++]=hex[bytes[i]&15u]; ref_dump.line[k++]=' ';
+    }
+    ref_dump.line[k++]='\n'; ref_dump.len=(uint16_t)k;
+  }
+  int space = Serial.availableForWrite();
+  if (space <= 0) return;
+  unsigned n = ref_dump.len-ref_dump.pos;
+  if (n > (unsigned)space) n=(unsigned)space;
+  if (n > 32u) n=32u;
+  ref_dump.pos += (uint16_t)Serial.write((const uint8_t*)ref_dump.line+ref_dump.pos,n);
+  if (ref_dump.mode == 4u && ref_dump.pos == ref_dump.len) ref_dump.mode=0u;
+#endif
+}
 void status_leds_init() { status_leds_init_internal(); }
 
 // Called by setup() before USB CDC is initialized. There is no 30-second arm

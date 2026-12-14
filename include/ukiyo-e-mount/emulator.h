@@ -26,4 +26,6 @@ bool active();
 void reference_zoom(uint8_t kind, bool tele, uint16_t duration_ms);
 void reference_zoom_stop();
 void reference_zoom_status();
+void reference_diag(uint8_t action);
+void reference_diag_poll();
 } }

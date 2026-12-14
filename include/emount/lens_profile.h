@@ -25,6 +25,15 @@ void ukiyo_ref_controls(uint8_t ring, uint8_t rocker);
 void ukiyo_ref_local_zoom(uint8_t kind, uint16_t direction, uint16_t duration_ms);
 void ukiyo_ref_local_stop(void);
 uint32_t ukiyo_ref_pz_received(void);
+struct ukiyo_ref_diag {
+    uint32_t count, first_ms, last_ms;
+    uint16_t length;
+    uint8_t kind, id, sample_len, sample[32];
+};
+uint8_t ukiyo_ref_diag_get(uint8_t i, struct ukiyo_ref_diag *out);
+void ukiyo_ref_diag_clear(void);
+uint32_t ukiyo_ref_diag_dropped(void);
+uint16_t ukiyo_ref_descriptor(uint8_t id, uint8_t *out, uint16_t capacity);
 void ukiyo_ref_status05(uint16_t aperture);
 void ukiyo_ref_status06(uint16_t focus, uint8_t seq);
 

@@ -582,6 +582,47 @@ static const struct ea9_packet *find_packet(uint8_t id)
  */
 static uint32_t g_cs_low_us;      /* micros() when our chip select last fell */
 
+/* Diagnostic aggregates survive short wake; clear explicitly before a test.
+ * Only exceptional traffic and init frames are copied, not periodic payloads. */
+#define REF_DIAG_SLOTS 40u
+static volatile struct ukiyo_ref_diag ref_diag[REF_DIAG_SLOTS];
+static volatile uint32_t ref_diag_overflow;
+static void ref_diag_add(uint8_t kind, uint8_t id, const uint8_t *p, uint16_t n)
+{
+    unsigned i, j;
+    for (i = 0; i < REF_DIAG_SLOTS; ++i) {
+        if (!ref_diag[i].count || (ref_diag[i].kind == kind && ref_diag[i].id == id)) {
+            volatile struct ukiyo_ref_diag *v = &ref_diag[i];
+            if (!v->count) {
+                v->kind = kind; v->id = id; v->first_ms = millis();
+            }
+            if (v->count != 0xffffffffu) ++v->count;
+            v->last_ms = millis(); v->length = n;
+            v->sample_len = n < 32u ? (uint8_t)n : 32u;
+            for (j = 0; j < v->sample_len; ++j) v->sample[j] = p[j];
+            return;
+        }
+    }
+    ++ref_diag_overflow;
+}
+uint8_t ukiyo_ref_diag_get(uint8_t i, struct ukiyo_ref_diag *out)
+{
+    if (i >= REF_DIAG_SLOTS) return 0u;
+    __disable_irq();
+    const volatile uint8_t *p = (const volatile uint8_t *)&ref_diag[i];
+    for (unsigned j = 0; j < sizeof(*out); ++j) ((uint8_t *)out)[j] = p[j];
+    __enable_irq();
+    return out->count != 0u;
+}
+void ukiyo_ref_diag_clear(void)
+{
+    __disable_irq();
+    for (unsigned i = 0; i < REF_DIAG_SLOTS; ++i) ref_diag[i].count = 0u;
+    ref_diag_overflow = 0u;
+    __enable_irq();
+}
+uint32_t ukiyo_ref_diag_dropped(void) { return ref_diag_overflow; }
+
 static void em_transmit(uint8_t *frame, uint16_t len)
 {
 	uint16_t sum  = 0;
@@ -619,6 +660,11 @@ static void em_transmit(uint8_t *frame, uint16_t len)
 	g_cs_low_us = micros();
 
 	em_frames_tx++;
+    if (frame[3] != EM_CLASS_NORMAL) {
+        __disable_irq();
+        ref_diag_add(2u, frame[5], frame, len);
+        __enable_irq();
+    }
 }
 
 /* The shutdown acknowledgement: a fixed 10-byte frame, class 0x02, seq 0,
@@ -794,6 +840,9 @@ static void em_send_id(uint8_t id)
 	}
 
 	if (!p) {
+        __disable_irq();
+        ref_diag_add(3u, id, g_req, g_req[1] < EM_REQ_SNAP ? g_req[1] : EM_REQ_SNAP);
+        __enable_irq();
 		return;
 	}
 	/* Reference iris follows the latest capture request. */
@@ -1069,11 +1118,12 @@ static void em_parse_03_records(const uint8_t *rx, uint16_t end)
 		uint8_t size = record_size(rx[i]);
 
 		if (size == 0u || (uint16_t)(i + size) > end) {
+            ref_diag_add(4u, rx[i], rx, end + 3u);
 			return;
 		}
 		if (rx[i] == EM_REC_ROW_INDEX) {
 			row_request(&rx[i]);
-		}
+		} else ref_diag_add(4u, rx[i], rx, end + 3u);
 		i += size;
 	}
 }
@@ -1093,6 +1143,7 @@ static void em_parse_records(const uint8_t *rx, uint16_t end, uint8_t valid04)
 			/* Either a tag whose size is unknown, or a record that
 			 * runs past the end of the frame.  Both mean the rest
 			 * of this payload cannot be read; count it and stop. */
+			ref_diag_add(5u, tag, rx, end + 3u);
 			if (em_rec_unknown != 0xFFFFu) {
 				em_rec_unknown++;
 			}
@@ -1131,7 +1182,7 @@ static void em_parse_records(const uint8_t *rx, uint16_t end, uint8_t valid04)
 			move_decode(v, r[4], &c);
 			if (c.op != EM_OP_NONE) {
 				focus_cmd_set(&c);
-			}
+			} else if (v != EM_NO_TARGET && v != 0u) ref_diag_add(6u, r[4], rx, end + 3u);
 			break;
 		}
 
@@ -1188,6 +1239,7 @@ static void em_parse_records(const uint8_t *rx, uint16_t end, uint8_t valid04)
 			break;
 
 		default:
+            ref_diag_add(5u, tag, rx, end + 3u);
 			rec_count(EM_REC_SLOT_OTHER);
 			break;
 		}
@@ -1200,6 +1252,10 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 {
 	em_frames_rx++;
 	em_last_class = rx[3];
+    if (rx[3] == EM_CLASS_INIT || rx[3] == EM_CLASS_FILE)
+        ref_diag_add(1u, rx[5], rx, n);
+    else if (rx[3] != EM_CLASS_NORMAL || (rx[5] != 3u && rx[5] != 4u))
+        ref_diag_add(7u, rx[5], rx, n);
 
 	/* Until the handshake completes, keep every frame.  A boot whose
 	 * handshake never completes is exactly the one whose frames nobody has
@@ -2617,7 +2673,11 @@ static void ref_focus_tick(void)
         case EM_OP_MOVE_DIST: pos = 0x4000; em_post_event(EM_REC_MOVE,0u); break;
         case EM_OP_STOP: em_set_scan_state(0u); em_post_event(EM_REC_STOP,1u); break;
         case EM_OP_SCAN: pos = c.scan_b; em_set_scan_state(0u); em_scan_launch(); em_scan_finish(); break;
-        default: break;
+        default:
+            __disable_irq();
+            ref_diag_add(8u, c.op, (const uint8_t *)&c, sizeof(c));
+            __enable_irq();
+            break;
         }
         if (pos < 0x3ef4) pos = 0x3ef4;
         if (pos > 0x42c4) pos = 0x42c4;
