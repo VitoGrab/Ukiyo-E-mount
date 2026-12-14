@@ -2563,6 +2563,7 @@ void em_pump_status(void)
 	}
 	g_status_due = 0;
 	ukiyo_az_apply_pending();
+	ukiyo_az_ring_status();
 
 	em_msg_05[4] = g_reply_seq;
 	em_msg_06[4] = g_reply_seq;
@@ -2748,6 +2749,7 @@ static void em_session_reset(void)
 	g_row_next[1]    = 0;
 	g_t_prev_vd      = 0;    /* the gap across the standby is not a frame */
 	__enable_irq();
+	ukiyo_az_ring_reset();
 	em_set_scan_state(0);
 }
 
