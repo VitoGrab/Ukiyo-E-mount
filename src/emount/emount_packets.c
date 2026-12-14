@@ -558,9 +558,10 @@ void ukiyo_ref_status06(uint16_t focus, uint8_t seq)
 
 static void ref_apply(void)
 {
-    /* Only the subset of Sony's mask already serviced by this engine plus
-     * 0x1E. Do not promise unknown native requests or 3 Mbaud. */
-    static const uint8_t mask[8] = {0xff,0x9f,0x20,0x7d,0x82,0x60,0x08,0x00};
+    /* R04 diagnostic: reproduce the complete observed SELP1650 mask.
+     * Newly advertised IDs may be unimplemented; R03 diagnostics detect
+     * unexpected requests. Revert this probe if handshake stalls. */
+    static const uint8_t mask[8] = {0xff,0x9f,0xff,0x7d,0xee,0x60,0x08,0x00};
     memcpy(em_msg_01 + 6, mask, sizeof(mask));
     ref_put16(em_msg_01, EM_LEN_01-3u, profile_sum(em_msg_01, EM_LEN_01));
     /* Start from the built-in profile rather than unrelated staged optics. */
