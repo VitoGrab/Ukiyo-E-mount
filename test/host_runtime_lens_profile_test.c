@@ -64,8 +64,11 @@ static void check_pz_cap(const uint8_t *baseline) {
     memcpy(expected, baseline, sizeof(expected));
     if (ukiyo_az_map()) {
         expected[9] |= 0x20u;
+        assert(u16(em_msg_07 + 8) == 0x0120u);
         assert(u16(em_msg_07 + 25) == 6060u);
         assert(u16(em_msg_07 + 27) == 700u);
+    } else {
+        assert(u16(em_msg_07 + 8) == UKIYO_PROTOCOL_U16);
     }
     unsigned sum = 0;
     for (unsigned i = 1; i < EM_LEN_01 - 3u; ++i) sum += expected[i];
