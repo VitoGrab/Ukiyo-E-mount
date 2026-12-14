@@ -431,7 +431,13 @@ void ukiyo_az_apply_zoom_position(void)
 {
     if (!az_mode) return;
     const uint16_t b = ukiyo_az_zoom_position();
+    /* Experimental SELP1650-inspired raw encoder span; normalized position
+     * and all focal/aperture fields are unchanged. */
+#if defined(UKIYO_ZOOM_RAW_PROBE) && UKIYO_ZOOM_RAW_PROBE
+    const uint16_t a = (uint16_t)(4094u + ((uint32_t)b * 3327u + 8192u) / 16384u);
+#else
     const uint16_t a = (uint16_t)(b + 0x1000u);
+#endif
     /* 0x06 payload[4..5], [11..12]; frame header is six bytes.
      * Preserve every other MF byte and the optional answer/event tail.
      * Called in main context before normal checksum/transmit processing. */
