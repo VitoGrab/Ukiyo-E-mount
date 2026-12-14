@@ -468,10 +468,131 @@ uint8_t ukiyo_profile_load_flash(void)
 #endif
 }
 
+/* Branch-local reference descriptor: deliberately overrides the normal BIN
+ * at runtime. Known Sony fields are reconstructed from published captures;
+ * undocumented fields retain the existing transport-compatible templates. */
+static uint16_t ref_zoom_raw = 4094u;
+static uint32_t ref_zoom_changes;
+static uint8_t ref_moving;
+
+static void ref_put16(uint8_t *p, unsigned off, uint16_t v)
+{
+    p[off] = EM_LO(v);
+    p[off + 1u] = EM_HI(v);
+}
+
+uint16_t ukiyo_ref_zoom_raw(void) { return ref_zoom_raw; }
+uint32_t ukiyo_ref_zoom_changes(void) { return ref_zoom_changes; }
+
+static void ref_focal_status(void)
+{
+    const uint32_t x = ref_zoom_raw - 4094u;
+    const uint16_t exact = (uint16_t)(165u + (x * 320u + 1663u) / 3327u);
+    const uint16_t nominal = (uint16_t)(10u * (16u + (x * 34u + 1663u) / 3327u));
+    ref_put16(em_msg_05, 30u, exact);
+    ref_put16(em_msg_05, 32u, nominal);
+    ref_put16(em_msg_28, 10u, exact);
+    ref_put16(em_msg_28, 12u, nominal);
+    ref_put16(em_msg_35, 10u, exact);
+    ref_put16(em_msg_35, 12u, nominal);
+}
+
+void ukiyo_ref_zoom_step(uint16_t direction, uint16_t speed)
+{
+    const uint16_t old = ref_zoom_raw;
+    if (speed && (direction == 0xffffu || direction == 0u)) {
+        const uint32_t step = ((uint32_t)speed * 20u + 350u) / 700u;
+        int32_t next = (int32_t)old + (direction == 0xffffu ? (int32_t)step : -(int32_t)step);
+        if (next < 4094) next = 4094;
+        if (next > 7421) next = 7421;
+        ref_zoom_raw = (uint16_t)next;
+    }
+    ref_moving = old != ref_zoom_raw;
+    if (ref_moving) ++ref_zoom_changes;
+    ref_focal_status();
+}
+
+void ukiyo_ref_status05(uint16_t aperture)
+{
+    /* Approximate aperture limit interpolation; no actual iris is driven. */
+    const uint16_t max = (uint16_t)(0x13aau + ((uint32_t)(ref_zoom_raw - 4094u) * 342u + 1663u) / 3327u);
+    if (aperture < max) aperture = max;
+    if (aperture > 0x1900u) aperture = 0x1900u;
+    ref_put16(em_msg_05, 6u, aperture);
+    ref_put16(em_msg_05, 8u, aperture);
+    ref_put16(em_msg_1B, 6u, aperture);
+    ref_put16(em_msg_1B, 8u, aperture);
+    em_msg_05[50] = EM_AV_DESC(max);
+    em_msg_05[52] = EM_AV_DESC(max);
+    em_msg_05[57] = EM_AV_DESC(max);
+    em_msg_05[58] = EM_AV_DESC(0x1900u);
+    em_msg_05[28] = ref_moving ? 0xf8u : 0xb8u;
+    ref_focal_status();
+}
+
+void ukiyo_ref_status06(uint16_t focus, uint8_t seq)
+{
+    /* Published SELP1650 idle prefix, with synthetic stable focus and
+     * calibrated raw/normalized zoom. Preserve cycle and scan state. */
+    const uint8_t cycle = em_msg_06[29];
+    const uint8_t scan = em_msg_06[31];
+    static const uint8_t idle[39] = {
+        0x82,0x00,0x00,0x40,0x07,0x10,0x10,0xf4,0x3e,0xc4,0x42,
+        0x00,0x00,0x16,0x00,0x14,0x47,0x47,0xeb,0x08,0x4e,0x43,
+        0x00,0x00,0x27,0x00,0xfe,0x01,0,0,0,0,0,0,0,0,0,0,0
+    };
+    memcpy(em_msg_06 + 6, idle, sizeof(idle));
+    ref_put16(em_msg_06, 8u, focus);
+    ref_put16(em_msg_06, 26u, focus);
+    ref_put16(em_msg_06, 10u, ref_zoom_raw);
+    ref_put16(em_msg_06, 17u, (uint16_t)(((uint32_t)(ref_zoom_raw - 4094u)*16384u + 1663u)/3327u));
+    em_msg_06[12] = (uint8_t)(0x10u | ((seq & 3u) << 5));
+    em_msg_06[29] = cycle;
+    em_msg_06[31] = scan;
+}
+
+static void ref_apply(void)
+{
+    /* Only the subset of Sony's mask already serviced by this engine plus
+     * 0x1E. Do not promise unknown native requests or 3 Mbaud. */
+    static const uint8_t mask[8] = {0xff,0x9f,0x20,0x7d,0x82,0x60,0x08,0x00};
+    memcpy(em_msg_01 + 6, mask, sizeof(mask));
+    ref_put16(em_msg_01, EM_LEN_01-3u, profile_sum(em_msg_01, EM_LEN_01));
+    /* Start from the built-in profile rather than unrelated staged optics. */
+    em_msg_07[6] = 1u;
+    em_msg_07[7] = 3u;
+    ref_put16(em_msg_07, 8u, 0x0120u);
+    ref_put16(em_msg_07, 15u, 0x8019u);
+    ref_put16(em_msg_07, 25u, 6060u);
+    ref_put16(em_msg_07, 27u, 700u);
+    ref_put16(em_msg_08, 6u, 0x13aau);
+    ref_put16(em_msg_08, 8u, 0x1900u);
+    em_msg_08[19] = 0x8cu;
+    em_msg_08[22] = 0x00u; em_msg_08[23] = 0x16u;
+    em_msg_08[24] = 0x00u; em_msg_08[25] = 0x50u;
+    em_msg_08[26] = 0x35u; em_msg_08[27] = 0x56u;
+    em_msg_08[91] = 0u;
+    static const uint8_t native09[11] = {0x10,0,0,0,0,0,0,0,0,0xfd,0xff};
+    memcpy(em_msg_09 + 6, native09, sizeof(native09));
+    static const uint8_t native05[32] = {
+        0xaa,0x13,0xaa,0x13,0,0x1e,0,0,7,0x2a,0,0x2a,0,
+        0x54,1,0x54,1,0,0,0,0,7,0xb8,0xff,0xa5,0,0xa0,0,0,1,0,0
+    };
+    memcpy(em_msg_05 + 6, native05, sizeof(native05));
+    em_msg_05[65] = 0u; /* native adapter subtype */
+    em_msg_05[66] = 0u; em_msg_05[67] = 0u;
+    em_msg_05[68] = 1u; em_msg_05[71] = 0u;
+    em_msg_05[101] = 0x11u;
+    memset(em_msg_3F + 7, 0, 64u);
+    memcpy(em_msg_3F + 7, "Sony E PZ 16-50mm F3.5-5.6 OSS", sizeof("Sony E PZ 16-50mm F3.5-5.6 OSS")-1u);
+    ref_zoom_raw = 4094u; ref_zoom_changes = 0u; ref_moving = 0u;
+    ukiyo_ref_status05(0x13aau);
+}
+
 void ukiyo_profile_apply(void)
 {
     (void)ukiyo_profile_load_flash();
-    const uint8_t *image = profile_staged ? staged_profile : ukiyo_default_profile;
+    const uint8_t *image = ukiyo_default_profile; /* reference branch ignores staged BIN */
     const uint8_t *p = image + UKIYO_PROFILE_HEADER_SIZE;
     for (unsigned i = 0; i < 7; ++i) {
         memcpy(profile_frames[i].frame, p, profile_frames[i].len);
@@ -493,6 +614,7 @@ void ukiyo_profile_apply(void)
     em_msg_07[9] = EM_HI(UKIYO_PROTOCOL_U16);
     em_msg_07[11] = UKIYO_FIRMWARE_MINOR;
     em_msg_07[12] = UKIYO_FIRMWARE_MAJOR;
+    ref_apply();
     uint16_t sum = profile_sum(em_msg_07, EM_LEN_07);
     em_msg_07[EM_LEN_07 - 3] = EM_LO(sum);
     em_msg_07[EM_LEN_07 - 2] = EM_HI(sum);

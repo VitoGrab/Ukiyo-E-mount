@@ -239,12 +239,12 @@ void poll_aperture_monitor() {
 
 void poll_zoom_monitor() {
   static uint32_t reported = 0;
-  const uint32_t changes = ukiyo_az_changes();
-  if (!ukiyo_az_map() || changes == 0u) { reported = 0; return; }
+  const uint32_t changes = ukiyo_ref_zoom_changes();
+  if (changes == 0u) { reported = 0; return; }
   if (reported == changes || !Serial || trace_dump.active) return;
   char line[64];
   const int n = snprintf(line, sizeof(line), "ZOOM_CHANGED RAW=0x%04X FOCAL=%umm N=%lu\n",
-                         (unsigned)ukiyo_az_current_raw(),
+                         (unsigned)ukiyo_ref_zoom_raw(),
                          (unsigned)ukiyo_az_focal_mm(), (unsigned long)changes);
   if (n <= 0 || (size_t)n >= sizeof(line) || Serial.availableForWrite() < n) return;
   Serial.write((const uint8_t*)line, (size_t)n);

@@ -796,8 +796,8 @@ static void em_send_id(uint8_t id)
 	if (!p) {
 		return;
 	}
-	/* Publish a settled selection or a release target before a capture reply. */
-	if (id == 0x05u || id == 0x28u || id == 0x35u) ukiyo_az_apply_pending();
+	/* Reference iris follows the latest capture request. */
+	if (id == 0x1bu) ukiyo_ref_status05(em_aperture_req);
 	frame = p->frame;
 
 	/* The one reply with request-dependent content: message 0x34, the
@@ -971,6 +971,16 @@ static void em_cap_command(const uint8_t *rx, uint16_t n)
 /* Where message 0x04's records begin: 6 frame-header bytes + the 13-byte
  * message header = pl[13]. */
 #define EM04_REC_START   19u
+#define REF_PZ_RECORD 0x1eu
+static volatile uint16_t ref_direction, ref_speed;
+static volatile uint32_t ref_last_ms;
+static volatile uint8_t ref_acks;
+static uint16_t ref_focus = 0x4000u;
+static void ref_reset_commands(void)
+{
+    ref_direction = ref_speed = 0u;
+    ref_last_ms = 0u; ref_acks = 0u;
+}
 
 /* Total size of a record, tag byte included, or 0 for a tag whose size is not
  * known.  A record carries no length field, so an unknown tag cannot be
@@ -981,6 +991,7 @@ static uint8_t record_size(uint8_t tag)
 	switch (tag) {
 	case EM_REC_STOP:      return 1u;
 	case EM_REC_MOVE:      return 5u;
+	case REF_PZ_RECORD:    return 5u;
 	case EM_REC_SCAN:      return 14u;
 	case EM_REC_Q_POS2D:   return 3u;
 	case EM_REC_Q_D2POS:   return 3u;
@@ -1044,7 +1055,7 @@ static void em_parse_03_records(const uint8_t *rx, uint16_t end)
 	}
 }
 
-static void em_parse_records(const uint8_t *rx, uint16_t end)
+static void em_parse_records(const uint8_t *rx, uint16_t end, uint8_t valid04)
 {
 	uint16_t i = EM04_REC_START;
 
@@ -1101,6 +1112,14 @@ static void em_parse_records(const uint8_t *rx, uint16_t end)
 			break;
 		}
 
+		case REF_PZ_RECORD:
+            if (valid04) {
+                ref_direction = (uint16_t)r[1] | ((uint16_t)r[2] << 8);
+                ref_speed = (uint16_t)r[3] | ((uint16_t)r[4] << 8);
+                ref_last_ms = millis();
+                if (ref_acks != 255u) ++ref_acks;
+            }
+            break;
 		case EM_REC_SCAN:
 			/* rec[1] flags, rec[4] speed, rec[5..6] endpoint A,
 			 * rec[7..8] endpoint B, rec[12..13] centre. */
@@ -1375,6 +1394,7 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 	 * Clamped to what actually arrived as well: a window shorter than the
 	 * frame it declares cannot be trusted past its own end either. */
 	if (rx[3] != EM_CLASS_INIT && rx[5] == 0x04u && !em_shutdown_acked) {
+		uint8_t valid04 = 0u;
 		uint16_t end = (uint16_t)rx[1] | ((uint16_t)rx[2] << 8);
 
 		if (end > n) {
@@ -1395,6 +1415,7 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 			if (rx[end - 1] == EM_FRAME_END
 			    && rx[end - 3] == (uint8_t)sum
 			    && rx[end - 2] == (uint8_t)(sum >> 8)) {
+				valid04 = 1u;
 				/* Manual focus only after EM_MF_FRAMES
 				 * consecutive 0x81 frames; the first other
 				 * frame leaves it at once (the stock's 0x5308). */
@@ -1409,7 +1430,7 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 			}
 		}
 		if (end >= EM04_REC_START + 3u) {
-			em_parse_records(rx, (uint16_t)(end - 3u));
+			em_parse_records(rx, (uint16_t)(end - 3u), valid04);
 		}
 	}
 
@@ -2415,7 +2436,8 @@ void em_init(void)
 	uint32_t ukiyo_boot_start_ms = millis();
 	/* Apply the selected lens profile before enabling the bus. */
 	ukiyo_profile_apply();
-	ukiyo_mf_init_profile();
+	ref_reset_commands();
+	ref_focus = 0x4000u;
 
 	/* protocol_init, 0x551c, replicated including the one non-obvious bit:
 	 * our chip select goes high FIRST and stays high across the whole
@@ -2555,6 +2577,31 @@ static void status05_row_index(void)
 	__enable_irq();
 }
 
+/* Synthetic focus actuator. No real focus correction or motor is claimed. */
+static void ref_focus_tick(void)
+{
+    struct em_focus_cmd c;
+    uint8_t tag;
+    uint16_t operand;
+    if (em_take_focus_cmd(&c)) {
+        int32_t pos = ref_focus;
+        switch (c.op) {
+        case EM_OP_MOVE: pos = c.target; em_post_event(EM_REC_MOVE,0u); break;
+        case EM_OP_MOVE_REL: pos += c.delta; em_post_event(EM_REC_MOVE,0u); break;
+        case EM_OP_MOVE_DEFOCUS: pos += c.delta; em_post_event(EM_REC_MOVE,0u); break;
+        case EM_OP_MOVE_DIST: pos = 0x4000; em_post_event(EM_REC_MOVE,0u); break;
+        case EM_OP_STOP: em_set_scan_state(0u); em_post_event(EM_REC_STOP,1u); break;
+        case EM_OP_SCAN: pos = c.scan_b; em_set_scan_state(0u); em_scan_launch(); em_scan_finish(); break;
+        default: break;
+        }
+        if (pos < 0x3ef4) pos = 0x3ef4;
+        if (pos > 0x42c4) pos = 0x42c4;
+        ref_focus = (uint16_t)pos;
+    }
+    while (em_take_query(&tag, &operand))
+        em_post_query_answer(tag, tag == EM_REC_Q_POS2D ? 0x0700u : ref_focus);
+}
+
 /* The status half of em_poll, on its own. */
 void em_pump_status(void)
 {
@@ -2562,7 +2609,16 @@ void em_pump_status(void)
 		return;
 	}
 	g_status_due = 0;
-	ukiyo_az_apply_pending();
+    uint16_t direction, speed;
+    uint32_t last;
+    uint8_t acks;
+    __disable_irq();
+    direction = ref_direction; speed = ref_speed; last = ref_last_ms; acks = ref_acks;
+    __enable_irq();
+    if ((uint32_t)(millis() - last) > 250u) speed = 0u;
+    ukiyo_ref_zoom_step(direction, speed);
+    ukiyo_ref_status05(em_m03_aperture);
+    ref_focus_tick();
 
 	em_msg_05[4] = g_reply_seq;
 	em_msg_06[4] = g_reply_seq;
@@ -2595,12 +2651,11 @@ void em_pump_status(void)
 	 * to carry a block without growing the frame and no way to grow it
 	 * without carrying one. */
 	scan_state_frame();
-	status06_focus();
-	ukiyo_mf_override_status06();
+	ukiyo_ref_status06(ref_focus, g_reply_seq);
 
 	{
 		uint16_t len = EM06_LEN_IDLE;
-		uint8_t  k, sent_ans;
+		uint8_t  k, sent_ans, sent_pz = 0u;
 
 		if (g_event_n) {
 			em_msg_06[len - 3] = g_event_code[0];
@@ -2622,8 +2677,16 @@ void em_pump_status(void)
 			len += 3;
 		}
 		sent_ans = k;
-
+        while (sent_pz < acks && len + 2u <= EM06_LEN_MAX) {
+            em_msg_06[len - 3u] = REF_PZ_RECORD;
+            em_msg_06[len - 2u] = 0u;
+            len += 2u;
+            ++sent_pz;
+        }
 		em_transmit(em_msg_06, len);
+        __disable_irq();
+        ref_acks = (uint8_t)(ref_acks - sent_pz);
+        __enable_irq();
 
 		/* Shift the event queue AFTER the frame has gone: whatever is
 		 * behind it waits for the next one. */
@@ -2747,6 +2810,7 @@ static void em_session_reset(void)
 	g_row_next[0]    = 0;
 	g_row_next[1]    = 0;
 	g_t_prev_vd      = 0;    /* the gap across the standby is not a frame */
+	ref_reset_commands();
 	__enable_irq();
 	em_set_scan_state(0);
 }

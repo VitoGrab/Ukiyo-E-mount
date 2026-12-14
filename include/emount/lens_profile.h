@@ -16,6 +16,12 @@ uint8_t ukiyo_profile_stage(const uint8_t *image, unsigned size);
 uint8_t ukiyo_profile_load_flash(void);
 /* Copy active templates before cold handshake; fallback if none staged. */
 void ukiyo_profile_apply(void);
+/* Reference branch: synthetic Sony optical state, main-context only. */
+uint16_t ukiyo_ref_zoom_raw(void);
+uint32_t ukiyo_ref_zoom_changes(void);
+void ukiyo_ref_zoom_step(uint16_t direction, uint16_t speed);
+void ukiyo_ref_status05(uint16_t aperture);
+void ukiyo_ref_status06(uint16_t focus, uint8_t seq);
 
 /* v2 map tags. v1 always has AZ disabled, even if its limits match a map. */
 #define UKIYO_AZ_NONE 0u
