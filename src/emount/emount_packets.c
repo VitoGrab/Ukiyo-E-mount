@@ -534,6 +534,9 @@ void ukiyo_profile_apply(void)
      * Always restore the bit on profile changes; primes/DZ/legacy stay fixed. */
     if (az_mode) {
         em_msg_01[9] |= 0x20u;
+        /* Diagnostic only: test Sony PZ model-ID gating independently. */
+        em_msg_07[15] = 0x19u;
+        em_msg_07[16] = 0x80u;
         em_msg_07[25] = 0xacu;
         em_msg_07[26] = 0x17u;
         em_msg_07[27] = 0xbcu;
