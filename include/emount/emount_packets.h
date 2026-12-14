@@ -49,6 +49,9 @@ extern uint8_t em_msg_3D[EM_LEN_3D];
 #define EM_LEN_3F 74u
 extern uint8_t em_msg_3F[EM_LEN_3F];
 
+void ukiyo_az_ring_reset(void);
+void ukiyo_az_ring_status(void);
+
 extern const struct ea9_packet ea9_packets[EA9_PACKET_COUNT];
 
 #endif /* EMOUNT_PACKETS_H */
