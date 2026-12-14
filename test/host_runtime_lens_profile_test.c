@@ -50,11 +50,7 @@ static void check_zoom_position(unsigned expected) {
     assert(ukiyo_az_zoom_position() == expected);
     ukiyo_az_apply_zoom_position();
     if (ukiyo_az_map()) {
-#if defined(UKIYO_ZOOM_RAW_PROBE) && UKIYO_ZOOM_RAW_PROBE
-        assert(u16(em_msg_06 + 10) == 4094u + (expected * 3327u + 8192u) / 16384u);
-#else
         assert(u16(em_msg_06 + 10) == expected + 0x1000u);
-#endif
         assert(u16(em_msg_06 + 17) == expected);
         for (unsigned i = 0; i < sizeof(before); ++i)
             if (i != 10u && i != 11u && i != 17u && i != 18u)
@@ -122,6 +118,12 @@ int main(int argc, char **argv) {
         check_az_focal(initial_mm); /* ISR does not touch TX templates */
         ukiyo_az_apply_pending();
         check_az_focal(mid_mm);
+        for (unsigned i = 0; i < 8u; ++i) {
+            ukiyo_az_ring_status();
+            assert(em_msg_05[67] == 24u);
+        }
+        ukiyo_az_ring_status();
+        assert(em_msg_05[67] == 0u);
         check_zoom_position(mid_position);
         assert(ukiyo_az_current_raw() == mid && ukiyo_az_changes() == 1u);
         /* Reset on short wake preserves the last applied focal but clears dwell. */
@@ -144,6 +146,11 @@ int main(int argc, char **argv) {
         stable(lo, 0xffffff80u);
         ukiyo_az_apply_pending();
         check_az_focal(initial_mm);
+        ukiyo_az_ring_status();
+        assert(em_msg_05[67] == 232u);
+        ukiyo_az_ring_reset();
+        ukiyo_az_ring_status();
+        assert(em_msg_05[67] == 0u);
         assert(ukiyo_az_changes() == 3u);
         stable(lo, 400u);
         ukiyo_az_apply_pending();
