@@ -27,3 +27,9 @@ Hardware result (161ca50): no body zoom overlay and no Wide/Tele controls in Ima
 ## Sony model-ID probe
 
 For explicit AZ profiles only, temporarily report SELP1650 ID 0x8019 in 0x07 pl[9..10]. Keep protocol version, MF declarations, focal and aperture specifications, speed bounds and command handling unchanged. This isolates possible model-ID gating, motivated by the individual Sony ID branches documented in upstream lens_id.md for A7 IV; applicability to a6000 is unknown. A real Sony ID can activate model-specific behavior and metadata, so this is not a production identity. Use a full cold handshake and reconnect Imaging Edge Mobile. Check MF and dial operation before testing zoom. No BIN changes. Build and hardware verification pending.
+
+Hardware result (8037fd1): forced MF and AZ selection remained functional. No zoom overlay, optical-only menu zoom or Imaging Edge Mobile W/T controls appeared. Clear Image Zoom was available for JPEG without RAW, from 1x to 2x; operating it produced no observed USB monitor reaction. This does not establish absence of 0x1E traffic because dedicated counters were not present. Model-ID override removed.
+
+## Protocol grade probe
+
+For explicit AZ only, temporarily report 0x0120 instead of 0x0108 in 0x07 pl[2..3]. Restore the profile's original lens ID. All other PZ declarations, MF parameters, focal mapping and transport behavior remain unchanged. The version is taken from upstream SELP1650 observations; whether this grade gates PZ on a6000 is unknown. Use a cold handshake and fresh Imaging Edge connection. Host assertions check the declared version for AZ and unchanged version elsewhere; execution and build pending.
