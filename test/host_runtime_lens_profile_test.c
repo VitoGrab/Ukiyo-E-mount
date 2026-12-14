@@ -59,6 +59,21 @@ static void check_zoom_position(unsigned expected) {
         assert(memcmp(before, em_msg_06, sizeof(before)) == 0);
     }
 }
+static void check_pz_cap(const uint8_t *baseline) {
+    uint8_t expected[EM_LEN_01];
+    memcpy(expected, baseline, sizeof(expected));
+    if (ukiyo_az_map()) {
+        expected[9] |= 0x20u;
+        assert(u16(em_msg_07 + 25) == 6060u);
+        assert(u16(em_msg_07 + 27) == 700u);
+    }
+    unsigned sum = 0;
+    for (unsigned i = 1; i < EM_LEN_01 - 3u; ++i) sum += expected[i];
+    expected[EM_LEN_01 - 3] = (uint8_t)sum;
+    expected[EM_LEN_01 - 2] = (uint8_t)(sum >> 8);
+    assert(memcmp(expected, em_msg_01, sizeof(expected)) == 0);
+}
+
 static void stable(uint16_t raw, uint32_t start) {
     for (unsigned i = 0; i <= 5; ++i)
         ukiyo_az_observe(raw, raw, 0x1Cu, start + i * 40u);
@@ -118,13 +133,7 @@ int main(int argc, char **argv) {
         check_az_focal(initial_mm); /* ISR does not touch TX templates */
         ukiyo_az_apply_pending();
         check_az_focal(mid_mm);
-        for (unsigned i = 0; i < 8u; ++i) {
-            ukiyo_az_ring_status();
-            assert(em_msg_05[67] == 24u);
-        }
-        ukiyo_az_ring_status();
-        assert(em_msg_05[67] == 0u);
-        check_zoom_position(mid_position);
+         check_zoom_position(mid_position);
         assert(ukiyo_az_current_raw() == mid && ukiyo_az_changes() == 1u);
         /* Reset on short wake preserves the last applied focal but clears dwell. */
         ukiyo_az_observe(hi, hi, 0x1Cu, 1800u);
@@ -146,22 +155,38 @@ int main(int argc, char **argv) {
         stable(lo, 0xffffff80u);
         ukiyo_az_apply_pending();
         check_az_focal(initial_mm);
-        ukiyo_az_ring_status();
-        assert(em_msg_05[67] == 232u);
-        ukiyo_az_ring_reset();
-        ukiyo_az_ring_status();
-        assert(em_msg_05[67] == 0u);
-        assert(ukiyo_az_changes() == 3u);
+         assert(ukiyo_az_changes() == 3u);
         stable(lo, 400u);
         ukiyo_az_apply_pending();
         assert(ukiyo_az_changes() == 3u);
         assert(u16(em_msg_05 + 6) == lo && u16(em_msg_1B + 6) == lo);
         assert(u16(em_msg_08 + 6) == lo && u16(em_msg_08 + 8) == hi);
         check_zoom_position(0u);
-        assert(memcmp(snapshot, em_msg_01, sizeof(snapshot)) == 0);
+        check_pz_cap(snapshot);
         ukiyo_profile_apply();
         check_az_focal(initial_mm);
         assert(ukiyo_az_changes() == 0u);
+        check_pz_cap(snapshot);
+        ukiyo_pz_step(0xffffu, 700u);
+        unsigned first_step = ukiyo_az_focal_mm();
+        assert(first_step > initial_mm && first_step <= max_mm);
+        for (unsigned i = 0; i < 7u; ++i) ukiyo_pz_step(0xffffu, 700u);
+        check_az_focal(first_step);
+        stable(lo, 3000u);
+        ukiyo_az_release(lo);
+        ukiyo_az_apply_pending();
+        check_az_focal(first_step); /* unchanged dial does not undo remote zoom */
+        ukiyo_pz_step(0u, 0u);
+        check_az_focal(first_step);
+        ukiyo_pz_step(0u, 700u);
+        check_az_focal(initial_mm);
+        for (unsigned i = 0; i < 100u; ++i) ukiyo_pz_step(0xffffu, 6060u);
+        check_az_focal(max_mm);
+        check_zoom_position(0x4000u);
+        stable(mid, 3500u);
+        ukiyo_az_apply_pending();
+        check_az_focal(mid_mm);
+        ukiyo_pz_reset();
         read_image("profiles/helios-44m-4.bin", image);
         assert(ukiyo_profile_stage(image, sizeof(image)));
         ukiyo_profile_apply();
@@ -169,8 +194,10 @@ int main(int argc, char **argv) {
         stable(hi, 1000u);
         ukiyo_az_release(hi);
         ukiyo_az_apply_pending();
+        ukiyo_pz_step(0xffffu, 6060u);
         check_az_focal(58u);
         check_zoom_position(0u);
+        check_pz_cap(snapshot);
         puts("AZ_DYNAMIC=PASS");
         return 0;
     }
@@ -191,7 +218,7 @@ int main(int argc, char **argv) {
         assert(u16(em_msg_08 + 6) == maximum && u16(em_msg_08 + 8) == minimum);
         assert(u16(em_msg_05 + 6) == maximum && u16(em_msg_1B + 6) == maximum);
         assert(strcmp((const char *)em_msg_3F + 7, "ARSAT M 80-200mm f4.5 [DZ]") == 0);
-        assert(memcmp(snapshot, em_msg_01, sizeof(snapshot)) == 0);
+        check_pz_cap(snapshot);
         assert(ukiyo_az_map() == UKIYO_AZ_NONE);
         stable(0x1CAAu, 0u);
         ukiyo_az_release(0x1CAAu);
@@ -224,7 +251,7 @@ int main(int argc, char **argv) {
             assert(ukiyo_profile_validate(image, sizeof(image)));
             assert(ukiyo_profile_stage(image, sizeof(image)));
             ukiyo_profile_apply();
-            assert(memcmp(snapshot, em_msg_01, sizeof(snapshot)) == 0);
+            check_pz_cap(snapshot);
         }
         printf("CATALOG_PROFILES_VALIDATED=%d\n", argc - 2);
         return 0;
@@ -263,7 +290,7 @@ int main(int argc, char **argv) {
         ukiyo_profile_apply();
         check(350, 0, 0x1200, 0x1800, 0x1200, "35mm");
     }
-    assert(memcmp(snapshot, em_msg_01, sizeof(snapshot)) == 0);
+    check_pz_cap(snapshot);
     puts("RUNTIME_PROFILE=PASS");
     return 0;
 }

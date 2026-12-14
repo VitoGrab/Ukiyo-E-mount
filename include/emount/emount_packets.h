@@ -49,8 +49,9 @@ extern uint8_t em_msg_3D[EM_LEN_3D];
 #define EM_LEN_3F 74u
 extern uint8_t em_msg_3F[EM_LEN_3F];
 
-void ukiyo_az_ring_reset(void);
-void ukiyo_az_ring_status(void);
+/* Virtual PZ: main-context operations; only active for explicit AZ. */
+void ukiyo_pz_reset(void);
+void ukiyo_pz_step(uint16_t direction, uint16_t speed);
 
 extern const struct ea9_packet ea9_packets[EA9_PACKET_COUNT];
 

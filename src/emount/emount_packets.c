@@ -334,20 +334,16 @@ static uint32_t az_candidate_since, az_last_sample;
 static volatile uint8_t az_pending = AZ_INVALID_INDEX;
 static uint8_t az_applied = AZ_INVALID_INDEX;
 static uint32_t az_changes;
-static uint8_t az_ring_frames, az_ring_speed;
+/* Keep the last consumed body dial selection separate from virtual zoom.
+ * Repeated 0x03/0x1B reports of the unchanged dial must not undo remote zoom. */
+static uint8_t az_dial_consumed = AZ_INVALID_INDEX;
+static uint8_t pz_wait;
+static uint16_t pz_direction;
 
-void ukiyo_az_ring_reset(void)
+void ukiyo_pz_reset(void)
 {
-    az_ring_frames = az_ring_speed = 0u;
-    if (az_mode) em_msg_05[67] = 0u;
-}
-
-/* Prepare one periodic status report, not a capture reply. */
-void ukiyo_az_ring_status(void)
-{
-    if (!az_mode) return;
-    em_msg_05[67] = az_ring_frames ? az_ring_speed : 0u;
-    if (az_ring_frames) --az_ring_frames;
+    pz_wait = 0u;
+    pz_direction = 0u;
 }
 
 
@@ -405,10 +401,8 @@ static void az_put_focal(uint8_t *p, unsigned offset, uint16_t value)
     p[offset + 3u] = EM_HI(value);
 }
 
-void ukiyo_az_apply_pending(void)
+static void az_apply_index(uint8_t index)
 {
-    if (!az_mode) return;
-    const uint8_t index = az_pending;
     if (index == az_applied || index < az_lo || index > az_hi) return;
     const uint16_t *map = az_mode == UKIYO_AZ_STANDARD ?
         ukiyo_focal_map_standard : ukiyo_focal_map_telephoto;
@@ -418,11 +412,39 @@ void ukiyo_az_apply_pending(void)
     az_put_focal(em_msg_05, 30u, focal);
     az_put_focal(em_msg_28, 10u, focal);
     az_put_focal(em_msg_35, 10u, focal);
-    /* Synthetic signed ring speed: a short pulse on accepted AZ changes. */
-    az_ring_speed = index > az_applied ? 24u : (uint8_t)(256u - 24u);
-    az_ring_frames = 8u;
     az_applied = index;
     ++az_changes;
+}
+
+void ukiyo_az_apply_pending(void)
+{
+    if (!az_mode) return;
+    const uint8_t index = az_pending;
+    if (index == az_dial_consumed || index < az_lo || index > az_hi) return;
+    az_dial_consumed = index;
+    az_apply_index(index);
+}
+
+/* Main context, one call per periodic status. No physical motor or AF drive.
+ * The first command steps immediately; subsequent frames are rate limited.
+ * Speed-to-cadence mapping is synthetic, not a physical Sony calibration. */
+void ukiyo_pz_step(uint16_t direction, uint16_t speed)
+{
+    if (!az_mode || !speed || (direction != 0u && direction != 0xffffu)) {
+        ukiyo_pz_reset();
+        return;
+    }
+    if (direction != pz_direction) pz_wait = 0u;
+    pz_direction = direction;
+    if (pz_wait) {
+        --pz_wait;
+        return;
+    }
+    pz_wait = speed <= 700u ? 7u : speed <= 1465u ? 3u : 0u;
+    if (direction == 0xffffu && az_applied < az_hi)
+        az_apply_index((uint8_t)(az_applied + 1u));
+    else if (direction == 0u && az_applied > az_lo)
+        az_apply_index((uint8_t)(az_applied - 1u));
 }
 
 uint8_t ukiyo_az_map(void) { return az_mode; }
@@ -500,14 +522,28 @@ void ukiyo_profile_apply(void)
      * deliberately remain fixed even when their virtual limits match a map. */
     az_mode = profile_u16(image + 4) == 2u ? (uint8_t)profile_u32(image + 12) : UKIYO_AZ_NONE;
     az_changes = 0u;
-    ukiyo_az_ring_reset();
+    ukiyo_pz_reset();
     ukiyo_az_reset_candidate();
-    az_lo = az_hi = az_pending = az_applied = AZ_INVALID_INDEX;
+    az_lo = az_hi = az_pending = az_applied = az_dial_consumed = AZ_INVALID_INDEX;
     if (az_mode) {
         az_lo = az_index(profile_u16(em_msg_08 + 6));
         az_hi = az_index(profile_u16(em_msg_08 + 8));
-        az_pending = az_applied = az_index(profile_u16(em_msg_05 + 6));
+        az_pending = az_applied = az_dial_consumed = az_index(profile_u16(em_msg_05 + 6));
     }
+    /* Experimental PZ is enabled only for explicit v2 AZ profiles.
+     * Always restore the bit on profile changes; primes/DZ/legacy stay fixed. */
+    if (az_mode) {
+        em_msg_01[9] |= 0x20u;
+        em_msg_07[25] = 0xacu;
+        em_msg_07[26] = 0x17u;
+        em_msg_07[27] = 0xbcu;
+        em_msg_07[28] = 0x02u;
+    } else {
+        em_msg_01[9] &= (uint8_t)~0x20u;
+    }
+    uint16_t cap_sum = profile_sum(em_msg_01, EM_LEN_01);
+    em_msg_01[EM_LEN_01 - 3] = EM_LO(cap_sum);
+    em_msg_01[EM_LEN_01 - 2] = EM_HI(cap_sum);
     /* These fields belong to the executing firmware, never the profile. */
     em_msg_07[8] = EM_LO(UKIYO_PROTOCOL_U16);
     em_msg_07[9] = EM_HI(UKIYO_PROTOCOL_U16);
