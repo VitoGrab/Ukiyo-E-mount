@@ -483,6 +483,11 @@ static void ref_put16(uint8_t *p, unsigned off, uint16_t v)
 
 uint16_t ukiyo_ref_zoom_raw(void) { return ref_zoom_raw; }
 uint32_t ukiyo_ref_zoom_changes(void) { return ref_zoom_changes; }
+void ukiyo_ref_controls(uint8_t ring, uint8_t rocker)
+{
+    em_msg_05[67] = ring;
+    em_msg_05[71] = rocker;
+}
 
 static void ref_focal_status(void)
 {

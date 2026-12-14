@@ -20,6 +20,11 @@ void ukiyo_profile_apply(void);
 uint16_t ukiyo_ref_zoom_raw(void);
 uint32_t ukiyo_ref_zoom_changes(void);
 void ukiyo_ref_zoom_step(uint16_t direction, uint16_t speed);
+void ukiyo_ref_controls(uint8_t ring, uint8_t rocker);
+/* Main-context diagnostic local drive. 0=position, 1=ring, 2=rocker. */
+void ukiyo_ref_local_zoom(uint8_t kind, uint16_t direction, uint16_t duration_ms);
+void ukiyo_ref_local_stop(void);
+uint32_t ukiyo_ref_pz_received(void);
 void ukiyo_ref_status05(uint16_t aperture);
 void ukiyo_ref_status06(uint16_t focus, uint8_t seq);
 

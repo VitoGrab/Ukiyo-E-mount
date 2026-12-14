@@ -61,8 +61,18 @@ void handle_command(const char* cmd) {
     Serial.println("Short camera commands: l=listen, p=probe, e=rearm, s=status, t=trace dump, tr=clear, tm=mark attempt, x=stop, h=help.");
     Serial.println("Auto emulation is armed at boot; x disables it until e or reset.");
     Serial.println("Commands: help, status, camera listen, camera probe, camera emulate, camera status, camera trace, camera stop");
+    Serial.println("Reference zoom: zp w/t, zr w/t, zl w/t (2 s); zs=stop; z=zoom status.");
     Serial.println("camera probe drives D10 only, never UART TX.");
     Serial.println("Profile programming: detach camera, x, use tools/upload_lens_profile.py.");
+  } else if (!strcmp(cmd, "z")) {
+    ukiyoemount::emulator::reference_zoom_status();
+  } else if (!strcmp(cmd, "zs")) {
+    ukiyoemount::emulator::reference_zoom_stop();
+  } else if (!strcmp(cmd, "zp w") || !strcmp(cmd, "zp t") ||
+             !strcmp(cmd, "zr w") || !strcmp(cmd, "zr t") ||
+             !strcmp(cmd, "zl w") || !strcmp(cmd, "zl t")) {
+    ukiyoemount::emulator::reference_zoom(cmd[1] == 'p' ? 0u : cmd[1] == 'r' ? 1u : 2u,
+                                         cmd[3] == 't', 2000u);
   } else if (!strcmp(cmd, "camera status")) {
     print_status();
   } else if (!strcmp(cmd, "camera trace")) {

@@ -976,10 +976,33 @@ static volatile uint16_t ref_direction, ref_speed;
 static volatile uint32_t ref_last_ms;
 static volatile uint8_t ref_acks;
 static uint16_t ref_focus = 0x4000u;
+static volatile uint32_t ref_pz_received;
+static uint8_t ref_local_active, ref_local_kind, ref_local_lead;
+static uint16_t ref_local_direction, ref_local_duration;
+static uint32_t ref_local_start;
+
+uint32_t ukiyo_ref_pz_received(void) { return ref_pz_received; }
+
+void ukiyo_ref_local_stop(void)
+{
+    ref_local_active = 0u;
+    ref_local_lead = 0u;
+}
+
+void ukiyo_ref_local_zoom(uint8_t kind, uint16_t direction, uint16_t duration_ms)
+{
+    ref_local_kind = kind;
+    ref_local_direction = direction;
+    ref_local_duration = duration_ms;
+    ref_local_start = millis();
+    ref_local_lead = kind ? 2u : 0u;
+    ref_local_active = 1u;
+}
 static void ref_reset_commands(void)
 {
     ref_direction = ref_speed = 0u;
     ref_last_ms = 0u; ref_acks = 0u;
+    ukiyo_ref_local_stop();
 }
 
 /* Total size of a record, tag byte included, or 0 for a tag whose size is not
@@ -1118,6 +1141,7 @@ static void em_parse_records(const uint8_t *rx, uint16_t end, uint8_t valid04)
                 ref_speed = (uint16_t)r[3] | ((uint16_t)r[4] << 8);
                 ref_last_ms = millis();
                 if (ref_acks != 255u) ++ref_acks;
+                ++ref_pz_received;
             }
             break;
 		case EM_REC_SCAN:
@@ -2438,6 +2462,7 @@ void em_init(void)
 	ukiyo_profile_apply();
 	ref_reset_commands();
 	ref_focus = 0x4000u;
+	ref_pz_received = 0u;
 
 	/* protocol_init, 0x551c, replicated including the one non-obvious bit:
 	 * our chip select goes high FIRST and stays high across the whole
@@ -2616,8 +2641,25 @@ void em_pump_status(void)
     direction = ref_direction; speed = ref_speed; last = ref_last_ms; acks = ref_acks;
     __enable_irq();
     if ((uint32_t)(millis() - last) > 250u) speed = 0u;
+    uint8_t ring = 0u, rocker = 0u;
+    if (ref_local_active &&
+        (uint32_t)(millis() - ref_local_start) >= ref_local_duration)
+        ukiyo_ref_local_stop();
+    if (ref_local_active) {
+        direction = ref_local_direction;
+        speed = 1465u;
+        if (ref_local_kind == 1u)
+            ring = direction == 0xffffu ? 24u : 232u;
+        else if (ref_local_kind == 2u)
+            rocker = direction == 0xffffu ? 12u : 244u;
+        if (ref_local_lead) {
+            --ref_local_lead;
+            speed = 0u;
+        }
+    }
     ukiyo_ref_zoom_step(direction, speed);
     ukiyo_ref_status05(em_m03_aperture);
+    ukiyo_ref_controls(ring, rocker);
     ref_focus_tick();
 
 	em_msg_05[4] = g_reply_seq;

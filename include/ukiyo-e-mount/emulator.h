@@ -23,4 +23,7 @@ void poll_trace();
 void clear_trace();
 void mark_trace();
 bool active();
+void reference_zoom(uint8_t kind, bool tele, uint16_t duration_ms);
+void reference_zoom_stop();
+void reference_zoom_status();
 } }

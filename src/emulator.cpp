@@ -261,6 +261,35 @@ void log_mode(const char* what) {
 
 bool active() { return mode != Off; }
 
+void reference_zoom(uint8_t kind, bool tele, uint16_t duration_ms) {
+#if UKIYO_PROTOCOL_ENGINE_PRESENT
+  if (mode != Running || !em_handshake_done) {
+    Serial.println("REF_ZOOM_NOT_READY");
+    return;
+  }
+  ukiyo_ref_local_zoom(kind, tele ? 0xffffu : 0u, duration_ms);
+  Serial.println("REF_ZOOM_STARTED");
+#else
+  Serial.println("REF_ZOOM_UNAVAILABLE");
+#endif
+}
+void reference_zoom_stop() {
+#if UKIYO_PROTOCOL_ENGINE_PRESENT
+  ukiyo_ref_local_stop();
+#endif
+  Serial.println("REF_LOCAL_ZOOM_STOPPED");
+}
+void reference_zoom_status() {
+#if UKIYO_PROTOCOL_ENGINE_PRESENT
+  Serial.print("REF_RAW="); Serial.print(ukiyo_ref_zoom_raw());
+  Serial.print(" FOCAL_MM="); Serial.print(ukiyo_az_focal_mm());
+  Serial.print(" CHANGES="); Serial.print(ukiyo_ref_zoom_changes());
+  Serial.print(" PZ_RX="); Serial.println(ukiyo_ref_pz_received());
+#else
+  Serial.println("REF_ZOOM_UNAVAILABLE");
+#endif
+}
+
 void status_leds_init() { status_leds_init_internal(); }
 
 // Called by setup() before USB CDC is initialized. There is no 30-second arm
