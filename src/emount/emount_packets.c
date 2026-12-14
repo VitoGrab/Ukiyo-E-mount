@@ -534,9 +534,6 @@ void ukiyo_profile_apply(void)
      * Always restore the bit on profile changes; primes/DZ/legacy stay fixed. */
     if (az_mode) {
         em_msg_01[9] |= 0x20u;
-        /* Diagnostic only: test Sony PZ model-ID gating independently. */
-        em_msg_07[15] = 0x19u;
-        em_msg_07[16] = 0x80u;
         em_msg_07[25] = 0xacu;
         em_msg_07[26] = 0x17u;
         em_msg_07[27] = 0xbcu;
@@ -548,8 +545,10 @@ void ukiyo_profile_apply(void)
     em_msg_01[EM_LEN_01 - 3] = EM_LO(cap_sum);
     em_msg_01[EM_LEN_01 - 2] = EM_HI(cap_sum);
     /* These fields belong to the executing firmware, never the profile. */
-    em_msg_07[8] = EM_LO(UKIYO_PROTOCOL_U16);
-    em_msg_07[9] = EM_HI(UKIYO_PROTOCOL_U16);
+    /* Diagnostic only: use the SELP1650 protocol grade for explicit AZ. */
+    const uint16_t protocol = az_mode ? 0x0120u : UKIYO_PROTOCOL_U16;
+    em_msg_07[8] = EM_LO(protocol);
+    em_msg_07[9] = EM_HI(protocol);
     em_msg_07[11] = UKIYO_FIRMWARE_MINOR;
     em_msg_07[12] = UKIYO_FIRMWARE_MAJOR;
     uint16_t sum = profile_sum(em_msg_07, EM_LEN_07);
