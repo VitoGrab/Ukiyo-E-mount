@@ -299,6 +299,7 @@ void reference_diag(uint8_t action) {
     ukiyo_ref_diag_clear();
     Serial.println("REF_DIAG_CLEARED");
   } else {
+    if (action == 5u) ukiyo_ref_capture_stop();
     ref_dump.mode = action;
     ref_dump.index = 0u;
     ref_dump.len = ref_dump.pos = 0u;
@@ -333,6 +334,20 @@ void reference_diag_poll() {
       uint8_t id = ids[ref_dump.index++];
       n = ukiyo_ref_descriptor(id,bytes,sizeof(bytes));
       prefix = snprintf(ref_dump.line,sizeof(ref_dump.line),"DESC ID=%02X LEN=%u H=",id,n);
+    } else if (ref_dump.mode == 5u) {
+      struct ukiyo_ref_capture v;
+      if (!ukiyo_ref_capture_get(ref_dump.index, &v)) {
+        prefix = snprintf(ref_dump.line,sizeof(ref_dump.line),
+          "CAP_END N=%u OMITTED=%lu",(unsigned)ukiyo_ref_capture_count(),
+          (unsigned long)ukiyo_ref_capture_dropped());
+        ref_dump.mode = 4u;
+      } else {
+        prefix = snprintf(ref_dump.line,sizeof(ref_dump.line),
+          "CAP I=%u T_US=%lu DIR=%s LEN=%u H=",(unsigned)ref_dump.index,
+          (unsigned long)v.t_us,v.direction ? "TX" : "RX",(unsigned)v.length);
+        ++ref_dump.index;
+        n = v.sample_len; memcpy(bytes,v.data,n);
+      }
     } else {
       prefix = snprintf(ref_dump.line,sizeof(ref_dump.line),
         "DIAG_END OVERFLOW=%lu BAD=%u REQ_DROP=%u PZ_RX=%lu",

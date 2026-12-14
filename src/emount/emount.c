@@ -623,6 +623,44 @@ void ukiyo_ref_diag_clear(void)
 }
 uint32_t ukiyo_ref_diag_dropped(void) { return ref_diag_overflow; }
 
+/* Finite chronological diagnostic window. Preserve complete status pairs,
+ * even at the long 0x05 size. No USB I/O in interrupt context. */
+static volatile struct ukiyo_ref_capture ref_capture[UKIYO_REF_CAPTURE_SLOTS];
+static volatile uint8_t ref_capture_n, ref_capture_active;
+static volatile uint32_t ref_capture_lost;
+static void ref_capture_add(uint8_t direction, const uint8_t *p, uint16_t n)
+{
+    if (!ref_capture_active) return;
+    if (ref_capture_n >= UKIYO_REF_CAPTURE_SLOTS) {
+        ++ref_capture_lost;
+        return;
+    }
+    volatile struct ukiyo_ref_capture *v = &ref_capture[ref_capture_n];
+    v->t_us = micros(); v->direction = direction; v->length = n;
+    v->sample_len = n > UKIYO_REF_CAPTURE_BYTES ? UKIYO_REF_CAPTURE_BYTES : (uint8_t)n;
+    for (unsigned i = 0; i < v->sample_len; ++i) v->data[i] = p[i];
+    ++ref_capture_n;
+}
+void ukiyo_ref_capture_start(void)
+{
+    __disable_irq();
+    ref_capture_n = 0u; ref_capture_lost = 0u; ref_capture_active = 1u;
+    __enable_irq();
+}
+void ukiyo_ref_capture_stop(void)
+{
+    __disable_irq(); ref_capture_active = 0u; __enable_irq();
+}
+uint8_t ukiyo_ref_capture_count(void) { return ref_capture_n; }
+uint32_t ukiyo_ref_capture_dropped(void) { return ref_capture_lost; }
+uint8_t ukiyo_ref_capture_get(uint8_t index, struct ukiyo_ref_capture *out)
+{
+    if (index >= ref_capture_n || ref_capture_active) return 0u;
+    const volatile uint8_t *src = (const volatile uint8_t *)&ref_capture[index];
+    for (unsigned i = 0; i < sizeof(*out); ++i) ((uint8_t *)out)[i] = src[i];
+    return 1u;
+}
+
 static void em_transmit(uint8_t *frame, uint16_t len)
 {
 	uint16_t sum  = 0;
@@ -660,6 +698,9 @@ static void em_transmit(uint8_t *frame, uint16_t len)
 	g_cs_low_us = micros();
 
 	em_frames_tx++;
+    if (ref_capture_active && frame[3] == EM_CLASS_NORMAL && (frame[5] == 5u || frame[5] == 6u)) {
+        __disable_irq(); ref_capture_add(1u, frame, len); __enable_irq();
+    }
     if (frame[3] != EM_CLASS_NORMAL) {
         __disable_irq();
         ref_diag_add(2u, frame[5], frame, len);
@@ -1046,6 +1087,7 @@ void ukiyo_ref_local_zoom(uint8_t kind, uint16_t direction, uint16_t duration_ms
     ref_local_start = millis();
     ref_local_lead = kind ? 2u : 0u;
     ref_local_active = 1u;
+    ukiyo_ref_capture_start();
 }
 static void ref_reset_commands(void)
 {
@@ -1252,6 +1294,7 @@ static void em_frame_in(const uint8_t *rx, uint16_t n)
 {
 	em_frames_rx++;
 	em_last_class = rx[3];
+    if (ref_capture_active && rx[3] == EM_CLASS_NORMAL && (rx[5] == 3u || rx[5] == 4u)) ref_capture_add(0u, rx, n);
     if (rx[3] == EM_CLASS_INIT || rx[3] == EM_CLASS_FILE)
         ref_diag_add(1u, rx[5], rx, n);
     else if (rx[3] != EM_CLASS_NORMAL || (rx[5] != 3u && rx[5] != 4u))
